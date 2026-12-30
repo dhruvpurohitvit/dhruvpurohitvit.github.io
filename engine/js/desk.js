@@ -151,7 +151,7 @@ export async function desk({ room, machine, profile, state, wake, lens }) {
 
   // ---- fingers and mouse ----
   const ray = new THREE.Raycaster(), spot = new THREE.Vector2(), fingers = new Map();
-  let moved = 0, gap = 0, camera = null;
+  let moved = 0, gap = 0, stamp = 0, camera = null;
   const mine = e => inView && !e.target.closest?.('.panel, header, #bar, dialog, #toys button, #held');
   function hit(e) {
     if (!camera) return null;
@@ -172,7 +172,7 @@ export async function desk({ room, machine, profile, state, wake, lens }) {
   addEventListener('pointerdown', e => {
     if (!mine(e) || e.button > 0) return;
     fingers.set(e.pointerId, [e.clientX, e.clientY]);
-    moved = 0; gap = 0; spin = 0;
+    moved = 0; gap = 0; spin = 0; stamp = e.timeStamp;
   });
   addEventListener('pointermove', e => {
     const was = fingers.get(e.pointerId);
@@ -190,12 +190,15 @@ export async function desk({ room, machine, profile, state, wake, lens }) {
     } else if (moved > 6) {
       const a = -dx * 4.4 / Math.max(innerWidth, 700);
       turn(a);
-      spin = a * 40;
+      const v = a * 1000 / Math.max(8, e.timeStamp - stamp);
+      stamp = e.timeStamp;
+      spin = clamp(spin * 0.6 + v * 0.4, -2, 2); // how fast it keeps turning after the hand lets go
       want.pitch = clamp(want.pitch + dy * 1.6 / innerHeight, -0.26, 0.85);
     }
   });
   const lift = e => {
     if (!fingers.delete(e.pointerId)) return;
+    if (e.timeStamp - stamp > 90) spin = 0; // it was held still before letting go
     if (e.type === 'pointerup' && moved <= 6) { me.touched = true; const h = hit(e); if (h) h.run(); else putBack(); }
     wake();
   };
@@ -225,6 +228,7 @@ export async function desk({ room, machine, profile, state, wake, lens }) {
     inView = visible && near > 0.9;
     document.body.classList.toggle('desk', inView);
     if (!inView) { document.body.classList.remove('pointing', 'turning'); over = null; $('#tip').textContent = ''; if (held >= 0 && !leaving) putBack(); }
+    if (near === 0 && held >= 0) { held = -1; loose.visible = false; }
     // the tour takes a photo of the first project, and then flies into it
     wait = state.touring && inView ? wait + dt : 0;
     if (wait > 2 && wait - dt <= 2 && held < 0) { next = 0; shoot(); }
@@ -275,7 +279,7 @@ export async function desk({ room, machine, profile, state, wake, lens }) {
     $held.classList.toggle('on', holding && inView);
     document.body.classList.toggle('holding', held >= 0 && !leaving && inView);
     if (holding) {
-      const p = loose.position.clone().add(V(0, -H * 0.58, 0).applyQuaternion(loose.quaternion)).project(cam);
+      const p = loose.position.clone().add(V(0, -H * 0.58, 0).applyQuaternion(cam.quaternion)).project(cam);
       $held.style.transform = `translate(${(p.x + 1) / 2 * innerWidth}px, ${(1 - p.y) / 2 * innerHeight}px) translate(-50%, 0)`;
     }
     box.classList.toggle('quiet', held >= 0 && !leaving);
