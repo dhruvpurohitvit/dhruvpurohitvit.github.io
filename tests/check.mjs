@@ -19,6 +19,8 @@ for (const fact of ['2,000 automated tests', '562,256 records', '14 quality chec
 
 // 3. things that must never be said or shown
 const banned = [/won the hackathon/i, /fully secure/i, /never leaves? (the|your) computer/i, /passionate|leverag|cutting-edge/i, /\/in\/dhruvpurohit\b/, /(ghp|gho|hf|sk)_[A-Za-z0-9]{16,}/];
+// words that only you know should stay out: PRIVATE_WORDS="one,two" node tests/check.mjs
+if (process.env.PRIVATE_WORDS) banned.push(new RegExp(process.env.PRIVATE_WORDS.split(',').join('|'), 'i'));
 for (const f of text.filter(f => !f.includes('tests/'))) for (const b of banned) assert(!b.test(readFileSync(f, 'utf8')), `${f} contains ${b}`);
 
 // 4. no phone number: ten digits in a row starting with 6 to 9, in text files and in the resume
