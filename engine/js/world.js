@@ -41,8 +41,9 @@ const INSIDE = [
     lamps: [['skylight', [0.86, 0.93, 1], 42, [0, 6.2, -3.05], [9, 0.02, 0.9]], ['side', [0.86, 0.93, 1], 12, [5.4, 2.5, 0.5], [0.02, 5.2, 12]]], beams: { from: [[-3.2, -1.6], [-0.9, 0.5]], sun: [1, -0.62, 0.62], tint: [1, 0.93, 0.82], power: 0.055 }, gain: [1, 0.995, 0.98], lift: [0.012, 0.012, 0.016] },
   { id: 'bear', make: bear, wide: 0.76, rise: 0.23, peak: 4, exposure: 1.15, haze: [0.3, 0.3, 0.3], hazeAmount: 0.004, key: { from: V(-0.5, 1, 1.1), color: color(1, 0.96, 0.9), power: 2.1 }, look: V(1.0, 1.95, CZ), focus: 0,
     lamps: [['skylight', [1, 0.96, 0.9], 9, [0, 6.2, 1.0], [9, 0.02, 1.2]], ['screen', [1, 1, 1], 1.1, [1.35, 2.35, -4.39], [5.3, 3.7, 0.02]]], gain: [1, 1, 1], lift: [0.012, 0.012, 0.016] },
-  { id: 'pii', make: pii, wide: 0.68, peak: 6, exposure: 1.3, haze: [0.75, 0.77, 0.8], hazeAmount: 0.007, key: { from: V(-0.55, 1.1, 0.9), color: color(1, 0.96, 0.9), power: 3.4 }, look: V(0.85, 1.9, CZ), focus: -0.3,
-    lamps: [['skylight', [0.97, 0.98, 1], 34, [0, 6.2, 0.4], [9, 0.02, 1]]], gain: [0.99, 1, 1.01], lift: [0.012, 0.014, 0.018] },
+  { id: 'pii', make: pii, wide: 0.68, gloss: 26,
+    surfaces: { anodised: { color: [0.40, 0.285, 0.18], metalness: 0.85, roughness: 0.95, tile: 0.8 }, graphite: { color: [0.05, 0.048, 0.046], roughness: 0.34 }, concrete: { color: [0.36, 0.33, 0.30] } }, peak: 6, exposure: 1.35, haze: [0.5, 0.42, 0.34], hazeAmount: 0.004, key: { from: V(-0.55, 1.1, 0.9), color: color(1, 0.88, 0.72), power: 4.2 }, look: V(0.85, 1.9, CZ), focus: -0.3,
+    lamps: [['skylight', [0.97, 0.98, 1], 34, [0, 6.2, 0.4], [9, 0.02, 1]]], gain: [1.01, 1, 0.975], lift: [0.010, 0.010, 0.013] },
   { id: 'stockcast', make: stockcast, wide: 0.62, peak: 7, exposure: 0.62, haze: [1, 0.70, 0.45], hazeAmount: 0.012, key: { from: V(1, 0.5, 0.45), color: color(1, 0.66, 0.36), power: 6 }, look: V(0.8, 1.5, CZ - 0.4), focus: -0.5,
     lamps: [['skylight', [1, 0.84, 0.7], 6, [0, 6.2, -3.05], [9, 0.02, 0.9]], ['side', [1, 0.74, 0.52], 3, [5.4, 2.5, 0.5], [0.02, 5.2, 12]]], beams: { from: [[-3.6, -3], [-2.45, -1.85], [-1.3, -0.7], [-0.15, 0.45], [1, 1.6]], sun: [1, -0.34, 0.42], tint: [1, 0.6, 0.3], power: 0.028 }, gain: [1.01, 0.99, 0.96], lift: [0.016, 0.012, 0.014] },
   { id: 'nyc', make: nyc, wide: 0.63, peak: 2.2, exposure: 2.1, haze: [0.10, 0.14, 0.24], hazeAmount: 0.008, key: { from: V(-0.35, 1, 1.0), color: color(0.72, 0.82, 1), power: 1.5 }, look: V(0.85, 2.12, CZ), focus: 0.1,
@@ -222,9 +223,9 @@ export async function start(state) {
     const uniforms = bakedUniforms();
     uniforms.peaks.value.setScalar(spec.peak);
     uniforms.shade.value = 0.62;
-    uniforms.gloss.value = 7 / spec.peak;
+    uniforms.gloss.value = (spec.gloss || 7) / spec.peak;
     const [shell, map] = await Promise.all([model(`in_${spec.id === 'stockcast' ? 'stock' : spec.id}`), texture(`engine/assets/in_${spec.id === 'stockcast' ? 'stock' : spec.id}.webp`)]);
-    await dressBaked(shell, uniforms, [map], { travertine: { tile: 3.6, color: [1.12, 1.1, 1.06] } });
+    await dressBaked(shell, uniforms, [map], { travertine: { tile: 3.6, color: [1.12, 1.1, 1.06] }, ...spec.surfaces });
     const root = new THREE.Group();
     root.position.z = -PITCH * i;
     root.add(shell);

@@ -211,7 +211,7 @@ export async function bear(root, { project, uniforms, tier }) {
 
 // ---------------------------------------------------------------- PII detector
 export async function pii(root, { project }) {
-  const alu = await surface('alu', { roughness: 0.95, color: [0.72, 0.72, 0.715] });
+  const alu = await surface('alu', { roughness: 1.15, color: [0.86, 0.855, 0.84] });
   const slat = round(3.80, 0.108, 0.034, 0.012, 3);
   const rows = project.rows.map(([label, value], i) => {
     const mid = 0.63 + 0.66 * (4 - i);
