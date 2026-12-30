@@ -37,9 +37,9 @@ const LOOK = V(0.7, 1.72, CZ);
 
 // The day passes: morning in the first room, night in the last one.
 const INSIDE = [
-  { id: 'sovereign', make: sovereign, wide: 0.52, peak: 8, exposure: 0.62, haze: [0.95, 0.93, 0.88], hazeAmount: 0.010, key: { from: V(1, 0.85, 0.75), color: color(1, 0.93, 0.82), power: 5 }, look: V(0.72, 1.62, CZ), focus: 0,
+  { id: 'sovereign', make: sovereign, wide: 0.54, rise: 0.25, peak: 8, exposure: 0.62, haze: [0.95, 0.93, 0.88], hazeAmount: 0.010, key: { from: V(1, 0.85, 0.75), color: color(1, 0.93, 0.82), power: 5 }, look: V(0.72, 1.62, CZ), focus: 0,
     lamps: [['skylight', [0.86, 0.93, 1], 42, [0, 6.2, -3.05], [9, 0.02, 0.9]], ['side', [0.86, 0.93, 1], 12, [5.4, 2.5, 0.5], [0.02, 5.2, 12]]], beams: { from: [[-3.2, -1.6], [-0.9, 0.5]], sun: [1, -0.62, 0.62], tint: [1, 0.93, 0.82], power: 0.055 }, gain: [1, 0.995, 0.98], lift: [0.012, 0.012, 0.016] },
-  { id: 'bear', make: bear, wide: 0.6, peak: 4, exposure: 0.95, haze: [0.3, 0.3, 0.3], hazeAmount: 0.004, key: { from: V(-0.5, 1, 1.1), color: color(1, 0.96, 0.9), power: 2.1 }, look: V(0.8, 1.95, CZ), focus: 0,
+  { id: 'bear', make: bear, wide: 0.7, peak: 4, exposure: 0.95, haze: [0.3, 0.3, 0.3], hazeAmount: 0.004, key: { from: V(-0.5, 1, 1.1), color: color(1, 0.96, 0.9), power: 2.1 }, look: V(0.8, 1.95, CZ), focus: 0,
     lamps: [['skylight', [1, 0.96, 0.9], 9, [0, 6.2, 1.0], [9, 0.02, 1.2]], ['screen', [1, 1, 1], 1.1, [1.35, 2.35, -4.39], [5.3, 3.7, 0.02]]], gain: [1, 1, 1], lift: [0.012, 0.012, 0.016] },
   { id: 'pii', make: pii, wide: 0.6, peak: 6, exposure: 0.78, haze: [0.75, 0.77, 0.8], hazeAmount: 0.007, key: { from: V(-0.55, 1.1, 0.9), color: color(1, 0.98, 0.95), power: 2.6 }, look: V(0.85, 1.9, CZ), focus: -0.3,
     lamps: [['skylight', [0.97, 0.98, 1], 34, [0, 6.2, 0.4], [9, 0.02, 1]]], gain: [0.99, 1, 1.01], lift: [0.012, 0.014, 0.018] },
@@ -51,7 +51,7 @@ const INSIDE = [
 // the room outside, at three times of the day
 const DAY = [
   { exposure: 0.70, sky: color(0.80, 0.89, 1).multiplyScalar(5), key: { from: B(1, -0.4, 0.74), color: color(1, 0.92, 0.8), power: 7 }, haze: [0.9, 0.93, 0.95], lift: [0.012, 0.012, 0.016], gain: [1, 1, 0.985] },
-  { exposure: 1.0, sky: color(0.95, 0.74, 0.62).multiplyScalar(3), key: { from: B(1, -0.3, 0.27), color: color(1, 0.58, 0.27), power: 7 }, haze: [1, 0.74, 0.5], lift: [0.018, 0.012, 0.016], gain: [1, 0.985, 0.95] },
+  { exposure: 1.0, sky: color(0.95, 0.74, 0.62).multiplyScalar(3), key: { from: B(1, -0.3, 0.27), color: color(1, 0.6, 0.3), power: 11 }, haze: [1, 0.74, 0.5], lift: [0.018, 0.012, 0.016], gain: [1, 0.985, 0.95] },
   { exposure: 2.5, sky: color(0.16, 0.26, 0.52).multiplyScalar(0.42), key: { from: B(-0.9, 0.5, 1), color: color(1, 0.6, 0.3), power: 0.35 }, haze: [0.05, 0.08, 0.14], lift: [0.010, 0.013, 0.024], gain: [1, 0.99, 0.99] },
 ];
 
@@ -64,7 +64,8 @@ async function dressBaked(scene, uniforms, maps, over = {}) {
   scene.traverse(o => {
     if (!o.isMesh) return;
     o.receiveShadow = true;
-    jobs.push(surface(kind(o.material), over[kind(o.material)]).then(m => { o.material = baked(m, uniforms, maps); }));
+    const k = (o.userData.kind ||= kind(o.material));
+    jobs.push(surface(k, over[k]).then(m => { o.material = baked(m, uniforms, maps); }));
   });
   await Promise.all(jobs);
 }
@@ -393,7 +394,7 @@ export async function start(state) {
       }
     }
     view.shiftX = 0.17;
-    view.shiftY = 0.19;
+    view.shiftY = mix(INSIDE[view.k].rise || 0.19, INSIDE[view.next].rise || 0.19, view.mixNext);
     const c = INSIDE[view.mixNext > 0.5 ? view.next : view.k];
     const centre = V(CX, 1.6, CZ + c.focus - PITCH * (view.mixNext > 0.5 ? view.next : view.k));
     view.focus = Math.max(1.2, camera.position.distanceTo(centre) - 0.4);
@@ -424,7 +425,7 @@ export async function start(state) {
     if (Math.abs(state.position - position) < 0.0004) position = state.position;
     eased.x += (pointer.x - eased.x) * (1 - Math.exp(-dt * 3));
     eased.y += (pointer.y - eased.y) * (1 - Math.exp(-dt * 3));
-    if (position < 0.4 && !state.calm) drift = 0.42 - 0.42 * Math.cos(now / 11); // the sun moves by itself
+    if (position < 0.4 && !state.calm && !query.has('still')) drift = 0.42 - 0.42 * Math.cos(now / 11); // the sun moves by itself
     pose(position, now);
 
     // a hand-held calm drift, never enough to disturb reading

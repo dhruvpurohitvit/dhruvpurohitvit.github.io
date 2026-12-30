@@ -133,7 +133,7 @@ export async function bear(root, { project, uniforms, tier }) {
   const list = panels.map((p, i) => {
     const g = new THREE.Group();
     const col = i % 3, row = Math.floor(i / 3);
-    g.home = new THREE.Vector3(CX + 0.05 + (col - 1) * 1.86 + (row ? 0.1 : -0.1), row ? 1.42 : 2.6, CZ + [0.15, -0.25, 0.35, -0.1, 0.3, -0.3][i]);
+    g.home = new THREE.Vector3(CX + 0.05 + (col - 1) * 1.78 + (row ? 0.1 : -0.1), row ? 1.42 : 2.6, CZ + [0.15, -0.25, 0.35, -0.1, 0.3, -0.3][i]);
     root.add(g);
     mesh(round(W + 0.09, H + 0.09, 0.035, 0.008), paper, g);
     const u = { cell: { value: new THREE.Vector4((i % cols) / cols, row / rows, 1 / cols, 1 / rows) }, ink: { value: 0 }, wash: { value: 0 }, sway: { value: new THREE.Vector2() }, depthMap: { value: depth }, zoom: { value: 1 } };
