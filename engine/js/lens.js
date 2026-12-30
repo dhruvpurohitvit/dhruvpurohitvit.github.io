@@ -26,7 +26,7 @@ export class Lens {
         for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) c += texture2D(src, uv0 + vec2(x, y) * px).rgb * (x == 0 ? 2. : 1.) * (y == 0 ? 2. : 1.);
         gl_FragColor = vec4(c / 16. * .85, 1.); }`, { src: { value: null }, px: { value: new THREE.Vector2() } }, { blending: THREE.AdditiveBlending, transparent: true });
     this.final = pass(`varying vec2 uv0;
-      uniform sampler2D src, glow, depth; uniform vec2 px; uniform float near, far, focus, aperture, maxBlur, exposure, hazeAmount, time, bloom, fade, saturation; uniform vec3 haze, lift, gain;
+      uniform sampler2D src, glow, depth; uniform vec2 px; uniform float near, far, focus, aperture, maxBlur, exposure, hazeAmount, bloom, saturation; uniform vec3 haze, lift, gain;
       float z(vec2 u){ float d = texture2D(depth, u).x; return near * far / (far - d * (far - near)); }
       float coc(float d){ return clamp(aperture * abs(d - focus) / max(d, .001), 0., maxBlur); }
       float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -59,14 +59,32 @@ export class Lens {
         c = pow(c, vec3(1. / 2.2));
         c = c * (gain - lift) + lift;
         c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, saturation);
-        c += (hash(gl_FragCoord.xy + fract(time) * 91.) - .5) * .014;
-        gl_FragColor = vec4(c * fade, 1.);
+        gl_FragColor = vec4(c, 1.);
       }`, {
       src: { value: null }, glow: { value: null }, depth: { value: null }, px: { value: new THREE.Vector2() }, near: { value: 0.1 }, far: { value: 60 }, focus: { value: 3 }, aperture: { value: 20 }, maxBlur: { value: 10 },
       exposure: { value: 1 }, haze: { value: new THREE.Color() }, hazeAmount: { value: 0 }, time: { value: 0 }, bloom: { value: 0.06 }, fade: { value: 1 }, saturation: { value: 1 },
       lift: { value: new THREE.Vector3() }, gain: { value: new THREE.Vector3(1, 1, 1) },
     });
     this.look = this.final.uniforms;
+    // smooths the remaining hard steps along bright edges, then adds film grain
+    this.edges = pass(`varying vec2 uv0; uniform sampler2D src; uniform vec2 px; uniform float time, fade;
+      float l(vec2 o){ return dot(texture2D(src, uv0 + o * px).rgb, vec3(.299, .587, .114)); }
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      void main(){
+        vec3 c = texture2D(src, uv0).rgb;
+        float m = dot(c, vec3(.299, .587, .114)), nw = l(vec2(-1.,1.)), ne = l(vec2(1.,1.)), sw = l(vec2(-1.,-1.)), se = l(vec2(1.,-1.));
+        float lo = min(m, min(min(nw, ne), min(sw, se))), hi = max(m, max(max(nw, ne), max(sw, se)));
+        if (hi - lo > max(.03, hi * .09)) {
+          vec2 d = vec2((sw + se) - (nw + ne), (nw + sw) - (ne + se));
+          d = clamp(d / (min(abs(d.x), abs(d.y)) + max((nw + ne + sw + se) * .03, .008)), -8., 8.) * px;
+          vec3 a = .5 * (texture2D(src, uv0 - d / 6.).rgb + texture2D(src, uv0 + d / 6.).rgb);
+          vec3 b = a * .5 + .25 * (texture2D(src, uv0 - d * .5).rgb + texture2D(src, uv0 + d * .5).rgb);
+          float lb = dot(b, vec3(.299, .587, .114));
+          c = lb < lo || lb > hi ? a : b;
+        }
+        c += (hash(gl_FragCoord.xy + fract(time) * 91.) - .5) * .014;
+        gl_FragColor = vec4(c * fade, 1.);
+      }`, { src: { value: null }, px: this.look.px, time: this.look.time, fade: this.look.fade });
   }
 
   setSize(w, h, { samples, blur, glow }) {
@@ -74,6 +92,8 @@ export class Lens {
     this.main?.depthTexture.dispose();
     this.main?.dispose();
     this.main = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) });
+    this.graded?.dispose();
+    this.graded = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false });
     this.targets = glow ? Array.from({ length: LEVELS }, (_, i) => new THREE.WebGLRenderTarget(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1)), { type: THREE.HalfFloatType, depthBuffer: false })) : [];
     this.final.defines = blur ? { BLUR: 1 } : {};
     this.final.needsUpdate = true;
@@ -114,7 +134,9 @@ export class Lens {
     u.glow.value = t[0]?.texture || null;
     u.near.value = camera.near;
     u.far.value = camera.far;
-    this.draw(this.final, null);
+    this.draw(this.final, this.graded);
+    this.edges.uniforms.src.value = this.graded.texture;
+    this.draw(this.edges, null);
     r.shadowMap.autoUpdate = shadows;
   }
 }

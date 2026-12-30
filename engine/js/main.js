@@ -67,7 +67,7 @@ setInterval(() => {
       elapsed = 0;
       goTo(state.chapter + 1);
     }
-  } else if (!touched && !calm && state.chapter === 0) {
+  } else if (!touched && !calm && state.chapter === 0 && document.body.classList.contains('ready')) {
     idle += dt;
     if (idle >= IDLE_SECONDS) setTour(true);
   }

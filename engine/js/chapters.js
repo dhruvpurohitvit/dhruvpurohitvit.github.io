@@ -152,9 +152,9 @@ export async function bear(root, { project, uniforms, tier }) {
           for (int i = 0; i < 4; i++) shifted = q - sway * (texture2D(depthMap, at(shifted)).r - .35);
           vec3 art = texture2D(map, at(shifted)).rgb;
           float lum = dot(art, vec3(.3, .59, .11));
-          float order = q.x * .55 + q.y * .25 + n2(q * vec2(9., 6.)) * .32;      // the pen moves across the page
-          float drawn = smoothstep(order - .05, order + .05, ink * 1.25);
-          float line = smoothstep(.09, .012, lum) * .9 + smoothstep(.03, .10, fwidth(lum) * 1.6) * .75;
+          float order = q.x * .62 + q.y * .28 + n2(vec2(q.x * 5. + q.y * 9., q.y * 46. - q.x * 20.)) * .22; // strokes of a pen, moving across the page
+          float drawn = smoothstep(order - .02, order + .02, ink * 1.2);
+          float line = smoothstep(.10, .045, lum) + smoothstep(.02, .08, fwidth(lum) * 1.6);
           vec3 pencil = mix(vec3(.86, .83, .76), vec3(.03, .03, .035), clamp(line, 0., 1.) * drawn);
           float wet = smoothstep(order - .16, order + .16, wash * 1.4);
           print = mix(pencil, art, wet);
@@ -234,7 +234,7 @@ export async function pii(root, { project }) {
 // ---------------------------------------------------------------- Stockcast
 export async function stockcast(root) {
   const stone = await surface('travertine', { tile: 1.1 });
-  const amber = await surface('alu', { color: [0.95, 0.46, 0.05], roughness: 0.95 });
+  const amber = await surface('alu', { color: [0.92, 0.34, 0.015], roughness: 0.95 });
   const PAST = 18, ALL = 24;
   const g = round(0.158, 2.8, 0.44, 0.01, 3);
   // light map coordinates are not needed; surface coordinates in metres

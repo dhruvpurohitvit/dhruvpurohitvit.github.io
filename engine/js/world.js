@@ -37,15 +37,15 @@ const LOOK = V(0.7, 1.72, CZ);
 
 // The day passes: morning in the first room, night in the last one.
 const INSIDE = [
-  { id: 'sovereign', make: sovereign, peak: 8, exposure: 0.62, haze: [0.95, 0.93, 0.88], hazeAmount: 0.010, key: { from: V(1, 0.85, 0.75), color: color(1, 0.93, 0.82), power: 5 }, look: V(0.72, 1.62, CZ), focus: 0,
+  { id: 'sovereign', make: sovereign, wide: 0.52, peak: 8, exposure: 0.62, haze: [0.95, 0.93, 0.88], hazeAmount: 0.010, key: { from: V(1, 0.85, 0.75), color: color(1, 0.93, 0.82), power: 5 }, look: V(0.72, 1.62, CZ), focus: 0,
     lamps: [['skylight', [0.86, 0.93, 1], 42, [0, 6.2, -3.05], [9, 0.02, 0.9]], ['side', [0.86, 0.93, 1], 12, [5.4, 2.5, 0.5], [0.02, 5.2, 12]]], beams: { from: [[-3.2, -1.6], [-0.9, 0.5]], sun: [1, -0.62, 0.62], tint: [1, 0.93, 0.82], power: 0.055 }, gain: [1, 0.995, 0.98], lift: [0.012, 0.012, 0.016] },
-  { id: 'bear', make: bear, peak: 4, exposure: 0.95, haze: [0.3, 0.3, 0.3], hazeAmount: 0.004, key: { from: V(-0.5, 1, 1.1), color: color(1, 0.96, 0.9), power: 2.1 }, look: V(0.8, 1.95, CZ), focus: 0,
+  { id: 'bear', make: bear, wide: 0.6, peak: 4, exposure: 0.95, haze: [0.3, 0.3, 0.3], hazeAmount: 0.004, key: { from: V(-0.5, 1, 1.1), color: color(1, 0.96, 0.9), power: 2.1 }, look: V(0.8, 1.95, CZ), focus: 0,
     lamps: [['skylight', [1, 0.96, 0.9], 9, [0, 6.2, 1.0], [9, 0.02, 1.2]], ['screen', [1, 1, 1], 1.1, [1.35, 2.35, -4.39], [5.3, 3.7, 0.02]]], gain: [1, 1, 1], lift: [0.012, 0.012, 0.016] },
-  { id: 'pii', make: pii, peak: 6, exposure: 0.78, haze: [0.75, 0.77, 0.8], hazeAmount: 0.007, key: { from: V(-0.55, 1.1, 0.9), color: color(1, 0.98, 0.95), power: 2.6 }, look: V(0.85, 1.85, CZ), focus: -0.3,
+  { id: 'pii', make: pii, wide: 0.6, peak: 6, exposure: 0.78, haze: [0.75, 0.77, 0.8], hazeAmount: 0.007, key: { from: V(-0.55, 1.1, 0.9), color: color(1, 0.98, 0.95), power: 2.6 }, look: V(0.85, 1.9, CZ), focus: -0.3,
     lamps: [['skylight', [0.97, 0.98, 1], 34, [0, 6.2, 0.4], [9, 0.02, 1]]], gain: [0.99, 1, 1.01], lift: [0.012, 0.014, 0.018] },
-  { id: 'stockcast', make: stockcast, peak: 7, exposure: 0.62, haze: [1, 0.70, 0.45], hazeAmount: 0.012, key: { from: V(1, 0.5, 0.45), color: color(1, 0.66, 0.36), power: 6 }, look: V(0.8, 1.5, CZ - 0.4), focus: -0.5,
-    lamps: [['skylight', [1, 0.84, 0.7], 6, [0, 6.2, -3.05], [9, 0.02, 0.9]], ['side', [1, 0.74, 0.52], 3, [5.4, 2.5, 0.5], [0.02, 5.2, 12]]], beams: { from: [[-3.6, -3], [-2.45, -1.85], [-1.3, -0.7], [-0.15, 0.45], [1, 1.6]], sun: [1, -0.34, 0.42], tint: [1, 0.6, 0.3], power: 0.05 }, gain: [1.01, 0.99, 0.96], lift: [0.016, 0.012, 0.014] },
-  { id: 'nyc', make: nyc, peak: 2.2, exposure: 2.1, haze: [0.10, 0.14, 0.24], hazeAmount: 0.008, key: { from: V(-0.35, 1, 1.0), color: color(0.72, 0.82, 1), power: 1.5 }, look: V(0.85, 2.0, CZ), focus: 0.1,
+  { id: 'stockcast', make: stockcast, wide: 0.62, peak: 7, exposure: 0.62, haze: [1, 0.70, 0.45], hazeAmount: 0.012, key: { from: V(1, 0.5, 0.45), color: color(1, 0.66, 0.36), power: 6 }, look: V(0.8, 1.5, CZ - 0.4), focus: -0.5,
+    lamps: [['skylight', [1, 0.84, 0.7], 6, [0, 6.2, -3.05], [9, 0.02, 0.9]], ['side', [1, 0.74, 0.52], 3, [5.4, 2.5, 0.5], [0.02, 5.2, 12]]], beams: { from: [[-3.6, -3], [-2.45, -1.85], [-1.3, -0.7], [-0.15, 0.45], [1, 1.6]], sun: [1, -0.34, 0.42], tint: [1, 0.6, 0.3], power: 0.028 }, gain: [1.01, 0.99, 0.96], lift: [0.016, 0.012, 0.014] },
+  { id: 'nyc', make: nyc, wide: 0.63, peak: 2.2, exposure: 2.1, haze: [0.10, 0.14, 0.24], hazeAmount: 0.008, key: { from: V(-0.35, 1, 1.0), color: color(0.72, 0.82, 1), power: 1.5 }, look: V(0.85, 2.12, CZ), focus: 0.1,
     lamps: [['skylight', [0.42, 0.58, 1], 9, [0, 6.2, -3.6], [9, 0.02, 0.6]], ['strip', [1, 0.5, 0.16], 20, [CX, 2.54, -1.05], [0.05, 0.012, 0.9]], ['floorstrip', [1, 0.5, 0.16], 6, [0, 0.05, -4.4], [8.6, 0.03, 0.02]]], gain: [1, 0.995, 1.0], lift: [0.010, 0.014, 0.026] },
 ];
 // the room outside, at three times of the day
@@ -312,7 +312,7 @@ export async function start(state) {
     setView(a.at, facing(q0, a.at, a.look), b.at, facing(q1, b.at, b.look), f);
     if (portrait()) { // stand further back on a phone, except at the door
       const far = mix(a === ROOM.door ? 0 : 1, b === ROOM.door ? 0 : 1, f);
-      camera.position.add(V(0, 0, 0.42 * far));
+      camera.position.add(V(0.1, -0.05, -0.22 * far));
     }
     view.shiftX = mix(a.shift[0], b.shift[0], f);
     view.shiftY = mix(a.rise, b.rise, f);
@@ -361,6 +361,7 @@ export async function start(state) {
       camera.quaternion.slerpQuaternions(q0, q1, e);
       view.fade = smooth(g / 0.3);
       view.k = 0; view.next = 0; view.mixNext = 0;
+      view.wide = INSIDE[0].wide;
     } else {
       const k = i - 1, out = k === INSIDE.length - 1;
       const g = out ? f / 0.5 : f, e = smooth(g);
@@ -378,6 +379,7 @@ export async function start(state) {
       view.k = k;
       view.next = out ? k : k + 1;
       view.mixNext = out ? 0 : smooth((e - 0.45) / 0.3);
+      view.wide = mix(INSIDE[k].wide, INSIDE[view.next].wide, view.mixNext);
       // Bear moves the camera from panel to panel
       const s = places[k]?.mechanism.shot;
       if (s && s.close > 0) {
@@ -385,11 +387,12 @@ export async function start(state) {
         const target = s.focus.clone(); target.z -= PITCH * k;
         const eye = target.clone().add(V(-0.12, 0.06, phone ? 2.45 : 3.0));
         facing(q1, eye, target);
+        view.wide = mix(view.wide, 0.5, c);
         camera.position.lerp(eye, c);
         camera.quaternion.slerp(q1, c);
       }
     }
-    view.shiftX = 0.15;
+    view.shiftX = 0.17;
     view.shiftY = 0.19;
     const c = INSIDE[view.mixNext > 0.5 ? view.next : view.k];
     const centre = V(CX, 1.6, CZ + c.focus - PITCH * (view.mixNext > 0.5 ? view.next : view.k));
@@ -399,13 +402,25 @@ export async function start(state) {
   // ================================================================ every frame
   const pointer = { x: 0, y: 0 }, eased = { x: 0, y: 0 };
   addEventListener('pointermove', e => { pointer.x = (e.clientX / innerWidth) * 2 - 1; pointer.y = (e.clientY / innerHeight) * 2 - 1; }, { passive: true });
+  let cutting = false, cut = 1, steady = 0, lastWanted = -1;
   let position = state.position, now = 0, frames = 0, spent = 0, good = 0;
   const mixSpec = (a, b, t, get) => new THREE.Vector3(...get(a)).lerp(new THREE.Vector3(...get(b)), t);
 
   function draw(dt) {
     now += dt;
     const e = state.calm ? 1 : 1 - Math.exp(-dt * 4.2);
-    position += (state.position - position) * e;
+    // a long jump is a cut through black, not a race through every room
+    const far = Math.abs(state.position - position) > 1.4;
+    if (far && !cutting) cutting = true;
+    steady = state.position === lastWanted ? steady + dt : 0;
+    lastWanted = state.position;
+    cut = clamp(cut + (cutting ? -dt : dt) * 4);
+    if (cutting && cut === 0 && steady > 0.12) {
+      position = state.position + (position < state.position ? -0.22 : 0.22) * (state.calm ? 0 : 1);
+      position = clamp(position, 0, 7);
+      cutting = false;
+    }
+    if (!cutting) position += (state.position - position) * e;
     if (Math.abs(state.position - position) < 0.0004) position = state.position;
     eased.x += (pointer.x - eased.x) * (1 - Math.exp(-dt * 3));
     eased.y += (pointer.y - eased.y) * (1 - Math.exp(-dt * 3));
@@ -420,7 +435,7 @@ export async function start(state) {
     }
     const aspect = W / H;
     // keep about the same width of the scene in view, also on a tall phone
-    const base = view.inRoom ? 0.545 : 0.47;
+    const base = view.inRoom ? 0.545 : view.wide;
     const tan = Math.max(0.3, base / Math.max(aspect, 0.2) / (aspect < 1 ? 1.28 : 1));
     camera.fov = 2 * Math.atan(tan) * 180 / Math.PI;
     camera.near = view.inRoom ? 0.008 : 0.06;
@@ -432,7 +447,7 @@ export async function start(state) {
 
     const u = lens.look;
     u.time.value = now;
-    u.fade.value = view.fade;
+    u.fade.value = view.fade * cut;
     u.focus.value = view.focus;
     const small = lens.height / 900;
     u.maxBlur.value = mix(8, 15, view.blur || 0) * small;
@@ -491,7 +506,7 @@ export async function start(state) {
     const dt = before ? Math.min(0.05, (ms - before) / 1000) : 1 / 60;
     const real = before ? ms - before : 0;
     before = ms;
-    const still = state.calm && Math.abs(state.position - position) < 0.0004 && !dirty;
+    const still = state.calm && Math.abs(state.position - position) < 0.0004 && cut === 1 && !dirty;
     if (still) return;
     dirty = false;
     draw(dt);
@@ -506,7 +521,7 @@ export async function start(state) {
     }
   }
   let dirty = true;
-  const world = { get tier() { return tier; }, info: renderer.info, draw, need, places, get position() { return position; }, setDrift: v => (drift = v), jump(p) { state.position = position = p; }, frame: 0 };
+  const world = { get tier() { return tier; }, info: renderer.info, draw, need, places, get position() { return position; }, setDrift: v => (drift = v), jump(p) { state.position = position = p; cut = 1; cutting = false; }, frame: 0 };
   window.world3d = world;
 
   addEventListener('resize', () => { resize(); dirty = true; });
