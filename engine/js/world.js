@@ -39,7 +39,7 @@ const LOOK = V(0.7, 1.72, CZ);
 const INSIDE = [
   { id: 'sovereign', make: sovereign, wide: 0.54, rise: 0.25, peak: 8, exposure: 0.62, haze: [0.95, 0.93, 0.88], hazeAmount: 0.010, key: { from: V(1, 0.85, 0.75), color: color(1, 0.93, 0.82), power: 5 }, look: V(0.72, 1.62, CZ), focus: 0,
     lamps: [['skylight', [0.86, 0.93, 1], 42, [0, 6.2, -3.05], [9, 0.02, 0.9]], ['side', [0.86, 0.93, 1], 12, [5.4, 2.5, 0.5], [0.02, 5.2, 12]]], beams: { from: [[-3.2, -1.6], [-0.9, 0.5]], sun: [1, -0.62, 0.62], tint: [1, 0.93, 0.82], power: 0.055 }, gain: [1, 0.995, 0.98], lift: [0.012, 0.012, 0.016] },
-  { id: 'bear', make: bear, wide: 0.7, peak: 4, exposure: 0.95, haze: [0.3, 0.3, 0.3], hazeAmount: 0.004, key: { from: V(-0.5, 1, 1.1), color: color(1, 0.96, 0.9), power: 2.1 }, look: V(0.8, 1.95, CZ), focus: 0,
+  { id: 'bear', make: bear, wide: 0.76, peak: 4, exposure: 1.15, haze: [0.3, 0.3, 0.3], hazeAmount: 0.004, key: { from: V(-0.5, 1, 1.1), color: color(1, 0.96, 0.9), power: 2.1 }, look: V(1.0, 1.95, CZ), focus: 0,
     lamps: [['skylight', [1, 0.96, 0.9], 9, [0, 6.2, 1.0], [9, 0.02, 1.2]], ['screen', [1, 1, 1], 1.1, [1.35, 2.35, -4.39], [5.3, 3.7, 0.02]]], gain: [1, 1, 1], lift: [0.012, 0.012, 0.016] },
   { id: 'pii', make: pii, wide: 0.6, peak: 6, exposure: 0.78, haze: [0.75, 0.77, 0.8], hazeAmount: 0.007, key: { from: V(-0.55, 1.1, 0.9), color: color(1, 0.98, 0.95), power: 2.6 }, look: V(0.85, 1.9, CZ), focus: -0.3,
     lamps: [['skylight', [0.97, 0.98, 1], 34, [0, 6.2, 0.4], [9, 0.02, 1]]], gain: [0.99, 1, 1.01], lift: [0.012, 0.014, 0.018] },
@@ -158,7 +158,7 @@ export async function start(state) {
     roomKey.intensity = mix(a.key.power, b.key.power, f);
     roomKey.position.copy(a.key.from).normalize().lerp(b.key.from.clone().normalize(), f).multiplyScalar(2.4).add(MACHINE);
     roomKey.position.z += sway * 0.35;
-    if (!roomEnv || Math.abs(time - roomEnvTime) > 0.07) {
+    if (!roomEnv || Math.abs(time - roomEnvTime) > (tier < 2 ? 0.2 : 0.07)) {
       const old = roomEnv;
       roomEnv = captureLight(renderer, room, B(0.2, -0.35, 1.12), roomLight, [machine]);
       room.environment = roomEnv.texture;
@@ -250,7 +250,7 @@ export async function start(state) {
     others.forEach(o => (o.visible = true));
     root.traverse(o => { if (o.isMesh && o.material.isMeshStandardMaterial) { o.material.envMap = env.texture; o.material.needsUpdate = true; } });
     const place = { root, moving, mechanism, uniforms, spec, beams, screen: lamps.find(l => l.name === 'screen'), clock: 0, look: spec.look };
-    renderer.setRenderTarget(null);
+    renderer.setRenderTarget(lens.main); // programs differ between the screen and a buffer
     await renderer.compileAsync(root, camera, inside).catch(() => {});
     root.visible = false;
     places[i] = place;
@@ -452,7 +452,7 @@ export async function start(state) {
     u.focus.value = view.focus;
     const small = lens.height / 900;
     u.maxBlur.value = mix(8, 15, view.blur || 0) * small;
-    u.aperture.value = (view.inRoom ? mix(15, 46, view.blur || 0) : 13) * small;
+    u.aperture.value = (view.inRoom ? mix(15, 46, view.blur || 0) : 9) * small;
 
     // mechanisms run while their chapter is open, and run backwards when the visitor leaves
     places.forEach((p, i) => {
@@ -529,7 +529,7 @@ export async function start(state) {
   addEventListener('scroll', () => (dirty = true), { passive: true });
   canvas.addEventListener('webglcontextlost', () => location.replace('quick.html'));
   resize();
-  renderer.setRenderTarget(null);
+  renderer.setRenderTarget(lens.main); // programs differ between the screen and a buffer
   await renderer.compileAsync(room, camera).catch(() => {});
   if (!query.has('still')) requestAnimationFrame(frame);
   draw(1 / 60);
