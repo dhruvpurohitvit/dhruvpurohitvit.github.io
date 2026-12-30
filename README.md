@@ -41,3 +41,5 @@ It checks facts, links, file sizes, and that no phone number or private address 
 **Without 3D:** if WebGL is missing, the quick view opens. With "reduce motion" switched on, nothing plays by itself.
 
 [Credits](CREDITS.md) · [Licence options](LICENSE-OPTIONS.md)
+
+**Measure it on your own computer:** open the site, wait a few seconds, open the browser console and type `world3d.frame` (milliseconds per picture; 16.7 is 60 a second) and `world3d.tier` (quality level now in use).

@@ -405,7 +405,7 @@ export async function start(state) {
   const pointer = { x: 0, y: 0 }, eased = { x: 0, y: 0 };
   addEventListener('pointermove', e => { pointer.x = (e.clientX / innerWidth) * 2 - 1; pointer.y = (e.clientY / innerHeight) * 2 - 1; }, { passive: true });
   let cutting = false, cut = 1, steady = 0, lastWanted = -1;
-  let position = state.position, now = 0, frames = 0, spent = 0, good = 0;
+  let position = state.position, now = 0, times = [], spent = 0;
   const mixSpec = (a, b, t, get) => new THREE.Vector3(...get(a)).lerp(new THREE.Vector3(...get(b)), t);
 
   function draw(dt) {
@@ -505,22 +505,23 @@ export async function start(state) {
   function frame(ms) {
     requestAnimationFrame(frame);
     if (document.hidden || state.paused) { before = 0; return; }
-    const dt = before ? Math.min(0.05, (ms - before) / 1000) : 1 / 60;
+    const dt = before ? Math.min(0.1, (ms - before) / 1000) : 1 / 60;
     const real = before ? ms - before : 0;
     before = ms;
     const still = state.calm && Math.abs(state.position - position) < 0.0004 && cut === 1 && !dirty;
     if (still) return;
     dirty = false;
     draw(dt);
-    if (fixedTier || !real || real > 400) return;
-    // measure 45 frames, then step down if they are slower than the target
-    frames++; spent += real;
-    if (frames === 45) {
-      const mean = spent / frames, target = phone ? 33.4 : 16.8;
-      if (mean > target * 1.22 && tier > 0) { tier--; resize(); }
-      world.frame = mean;
-      frames = spent = 0;
-    }
+    if (fixedTier || !real) return;
+    // the middle value of about a second of frames, so that a single hitch does not count
+    times.push(real);
+    spent += real;
+    if (times.length < 45 && (spent < 2500 || times.length < 5)) return;
+    const middle = times.sort((a, b) => a - b)[times.length >> 1], target = phone ? 33.4 : 16.8;
+    if (middle > target * 1.22 && tier > 0) { tier = middle > target * 4 ? 0 : tier - 1; resize(); }
+    world.frame = middle;
+    times = [];
+    spent = 0;
   }
   let dirty = true;
   const world = { get tier() { return tier; }, info: renderer.info, draw, need, places, get position() { return position; }, setDrift: v => (drift = v), jump(p) { state.position = position = p; cut = 1; cutting = false; }, frame: 0 };
