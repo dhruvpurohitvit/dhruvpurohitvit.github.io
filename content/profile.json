@@ -1,0 +1,279 @@
+{
+  "site": {
+    "title": "Dhruv Purohit, AI Engineer in Pune",
+    "description": "Dhruv Purohit builds AI that keeps your data on your own computer. Final-year AI student in Pune, open to AI, software and data roles.",
+    "url": "https://dhruvpurohitvit.github.io/",
+    "updated": "30 December 2026"
+  },
+  "person": {
+    "name": "Dhruv Purohit",
+    "line": "AI Engineer, Software Development, Data Science",
+    "place": "Pune, India",
+    "pitch": "I build AI that keeps your data on your own computer.",
+    "status": "Final-year AI student in Pune. Open to AI, software and data roles.",
+    "about": "I’m a final-year Computer Science student at VIT Pune, specialising in AI and ML. I build AI applications from start to finish: the data, the model, the backend and the app people use. I’ve done two internships, one in data science and one in data analysis. Outside my own projects, I fix bugs in open-source tools.",
+    "looking": "A role in AI engineering, software development or data science. My college has approved full-time work.",
+    "email": "dhruvpurohit124@gmail.com",
+    "linkedin": "https://www.linkedin.com/in/dhruv-purohit-628033346",
+    "github": "https://github.com/dhruvpurohitvit",
+    "resume": "content/Dhruv_Purohit_Resume_Public.pdf",
+    "resumeName": "Dhruv_Purohit_Resume.pdf",
+    "contact": "Hiring, or have a problem AI could solve? Write to me.",
+    "education": {
+      "title": "B.Tech Computer Science (AI and ML)",
+      "where": "Vishwakarma Institute of Technology (VIT), Pune",
+      "when": "2023 to 2027",
+      "note": "CGPA 8.56/10"
+    },
+    "more": [
+      [
+        "Leadership",
+        "Content and Outreach Lead, Vishwa Conclave 2025. Led outreach to industry partners and sponsors, and hosted sessions."
+      ],
+      [
+        "Certificate",
+        "IBM Full Stack Software Developer, Coursera, January 2026"
+      ],
+      [
+        "Languages",
+        "English, Hindi, Marathi"
+      ]
+    ]
+  },
+  "projects": [
+    {
+      "id": "sovereign",
+      "name": "Sovereign AI",
+      "line": "A private AI assistant that runs on your own computer.",
+      "proof": "More than 2,000 automated tests passed on 29 December 2026.",
+      "part": "FastAPI backend, login, React interface, phone app, GPU queue and document upload. It started with my team for Smart India Hackathon 2026, and I kept building it.",
+      "caption": "Your files and questions are not sent to an AI company.",
+      "buttons": [
+        [
+          "Demo",
+          "https://dhruvpurohitvit.github.io/sovereign-ai/demo/"
+        ],
+        [
+          "Code",
+          "https://github.com/dhruvpurohitvit/sovereign-ai"
+        ]
+      ],
+      "details": [
+        "It answers from your documents and photos.",
+        "It writes, runs and corrects code inside an isolated Docker sandbox.",
+        "It works from the phone, and shares one GPU between people through a queue.",
+        "Web search goes out to the internet only when you click it.",
+        "First word in about 0.7 seconds at the median, on my laptop’s 8 GB graphics card (one run).",
+        "30 of 30 tool calls right on its own test set."
+      ],
+      "links": [
+        [
+          "Read the LinkedIn post",
+          "https://www.linkedin.com/feed/update/urn:li:activity:7542084462147268609/"
+        ]
+      ],
+      "media": [
+        {
+          "video": "content/media/sovereign-demo.mp4",
+          "poster": "content/media/sovereign-demo.jpg",
+          "w": 480,
+          "h": 480,
+          "alt": "Demo of Sovereign AI answering a question about a blood test report",
+          "caption": "Real app screens, with sample files and answers."
+        }
+      ]
+    },
+    {
+      "id": "bear",
+      "name": "Bear",
+      "line": "Type one line, and it becomes a comic that is written, drawn, voiced and filmed on your own computer.",
+      "proof": "Everything you see moving here comes from a real page that Bear made: “The Song in the Piano”.",
+      "part": "Solo project.",
+      "caption": "Real panels made by Bear, from “The Song in the Piano”.",
+      "buttons": [
+        [
+          "Code",
+          "https://github.com/dhruvpurohitvit/manwha-agents"
+        ]
+      ],
+      "details": [
+        "Seven small AI workers share one task board.",
+        "If it crashes, the work continues from where it stopped."
+      ],
+      "links": [],
+      "media": [
+        {
+          "video": "content/media/bear-film.mp4",
+          "poster": "content/media/bear-film.jpg",
+          "w": 960,
+          "h": 540,
+          "sound": true,
+          "alt": "The Song in the Piano, a 21-second film made by Bear",
+          "caption": "The 21-second film, made by Bear. It has sound."
+        },
+        {
+          "img": "content/media/bear-page.jpg",
+          "w": 800,
+          "h": 1200,
+          "alt": "Comic page from The Song in the Piano: a pianist and a visitor argue about a song",
+          "caption": "The full page, made by Bear."
+        }
+      ]
+    },
+    {
+      "id": "pii",
+      "name": "PII detector",
+      "line": "Finds names, phone numbers and IDs hiding in a spreadsheet, and locks them.",
+      "proof": "33 patterns, Microsoft Presidio and an AI model vote on every find. Checksums remove false alarms.",
+      "part": "Built by me during my internship at ScikIQ.",
+      "caption": "The person on the plate is invented.",
+      "buttons": [
+        [
+          "Code",
+          "https://github.com/dhruvpurohitvit/universal-PII-detector-and-masker"
+        ]
+      ],
+      "details": [
+        "The AI model is GLiNER. It finds things described in words, such as a name or an address.",
+        "What it finds is locked with AES-256 encryption.",
+        "Accuracy is not measured on a labelled dataset yet, so I don’t claim a number."
+      ],
+      "links": [],
+      "media": []
+    },
+    {
+      "id": "stockcast",
+      "name": "Stockcast",
+      "line": "Turns messy sales files into a forecast and an order amount.",
+      "proof": "36% less error than repeating last year’s sales, on 148 Australian retail markets.",
+      "part": "Solo project.",
+      "caption": "Sample bars: stone is past sales, amber is the forecast.",
+      "buttons": [
+        [
+          "Demo",
+          "https://dhruvpurohitvit.github.io/stockcast/"
+        ],
+        [
+          "Code",
+          "https://github.com/dhruvpurohitvit/stockcast"
+        ]
+      ],
+      "details": [
+        "Against a stronger comparison, the error is about 24% lower."
+      ],
+      "links": [],
+      "media": [
+        {
+          "img": "content/media/stockcast-forecast.webp",
+          "w": 1300,
+          "h": 1130,
+          "alt": "Stockcast screen with a sales forecast and an order amount",
+          "caption": "The forecast screen. The sales data is made up."
+        },
+        {
+          "img": "content/media/stockcast-pipeline.webp",
+          "w": 1300,
+          "h": 1130,
+          "alt": "Stockcast pipeline screen, from messy source files to a forecast",
+          "caption": "The pipeline, step by step. The sales data is made up."
+        }
+      ]
+    },
+    {
+      "id": "nyc",
+      "name": "NYC 311 pipeline",
+      "line": "Loads New York City’s public complaints without losing or repeating a record.",
+      "proof": "562,256 records, no duplicates, 14 quality checks on every run.",
+      "part": "Solo project, with PySpark, Delta Lake and Databricks.",
+      "caption": "Repeated records drop out. The counter ends at the real figure.",
+      "count": 562256,
+      "buttons": [
+        [
+          "Code",
+          "https://github.com/dhruvpurohitvit/ETL-data-pipline"
+        ]
+      ],
+      "details": [],
+      "links": [],
+      "media": [
+        {
+          "img": "content/media/nyc-dashboard.webp",
+          "w": 1200,
+          "h": 481,
+          "alt": "Line chart of New York City requests opened and closed per day",
+          "caption": "Requests opened and closed per day, from my Databricks dashboard."
+        },
+        {
+          "img": "content/media/nyc-boroughs.webp",
+          "w": 1200,
+          "h": 485,
+          "alt": "Bar charts of requests by borough and by complaint type",
+          "caption": "Requests by borough, and the most common complaints."
+        }
+      ]
+    }
+  ],
+  "teamProject": {
+    "name": "AI workflow test automation",
+    "line": "My team built a test framework that warns you when an AI service quietly changes its answers. Sponsored by Rubiscape.",
+    "proof": "It caught a library upgrade that cut one prediction’s confidence from 1.00 to 0.74 while the API tests still passed.",
+    "link": "https://github.com/dhruvpurohitvit/Automated-tester-for-AI-ML-pipelines"
+  },
+  "experience": [
+    {
+      "role": "Data Science Intern",
+      "org": "ScikIQ",
+      "place": "Gurgaon",
+      "when": "29 June to 29 October 2026",
+      "points": [
+        "Worked on an LLM pipeline that turns an insurance client’s support calls into sentiment, complaint and root-cause insights. Prepared data in Databricks, masked personal data, and checked the model’s structured output with Pydantic.",
+        "Engineered features for a LightGBM demand forecast and compared it with ARIMA and ETS on unseen weeks.",
+        "Built a tool that finds and encrypts personal data."
+      ]
+    },
+    {
+      "role": "Data Analyst Intern",
+      "org": "Shree Pushkar Chemicals & Fertilisers",
+      "place": "Pune",
+      "when": "December 2024 to May 2025",
+      "points": [
+        "Built sales forecasting models with anomaly detection and presented the results.",
+        "Automated data cleaning and ETL, and delivered Power BI dashboards that business teams used."
+      ]
+    }
+  ],
+  "openSource": {
+    "line": "Three fixes merged in December 2026.",
+    "items": [
+      [
+        "cyclopts, a Python CLI framework",
+        "Command filters",
+        "https://github.com/BrianPugh/cyclopts/pull/1254"
+      ],
+      [
+        "cyclopts, a Python CLI framework",
+        "Command aliases in generated docs",
+        "https://github.com/BrianPugh/cyclopts/pull/1278"
+      ],
+      [
+        "Dreamshift, a TypeScript app",
+        "Local AI model addresses",
+        "https://github.com/dreamshiftdev/dreamshift/pull/8032"
+      ]
+    ]
+  },
+  "skills": [
+    [
+      "AI",
+      "LLMs, agents, RAG, LangGraph, LangChain, ChromaDB, Hugging Face, Ollama, Azure OpenAI"
+    ],
+    [
+      "Software",
+      "Python, FastAPI, React, JavaScript, SQLite, PostgreSQL, Docker, GitHub Actions, Pytest, Git, Linux"
+    ],
+    [
+      "Data",
+      "SQL, PySpark, Databricks, Delta Lake, Airflow, Pandas, scikit-learn, LightGBM, Power BI"
+    ]
+  ]
+}
