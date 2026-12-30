@@ -207,6 +207,18 @@ def light_uv(objs, margin=.004):
     bpy.ops.object.mode_set(mode='OBJECT')
 
 
+def quiet(a):
+    """Removes bake noise but keeps the edges of sunlight. Black gaps between the islands stay out of it."""
+    import cv2
+    a = np.ascontiguousarray(a)
+    on = (a.max(axis=2) > 0).astype(np.float32)[..., None]
+    a = np.where(on > 0, cv2.medianBlur(a, 5), a)
+    soft = a.astype(np.float32)
+    for reach, step in ((11, 34), (13, 20), (13, 12)):
+        soft = cv2.bilateralFilter(soft, reach, step, reach / 2.2)
+    return np.where(on > 0, np.maximum(soft, 1), 0).round().astype(np.uint8)
+
+
 def bake(objs, name, size, kind='DIFFUSE', peak=4.0):
     """Bakes light without surface colour. Saved as webp: value = (light / peak) in sRGB."""
     import numpy as np
@@ -235,8 +247,7 @@ def bake(objs, name, size, kind='DIFFUSE', peak=4.0):
         a = np.where(a <= .0031308, a * 12.92, 1.055 * np.power(np.maximum(a, 1e-9), 1 / 2.4) - .055)
     a = (a * 255 + .5).astype(np.uint8)
     if kind == 'DIFFUSE':  # Blender does not denoise bakes
-        import cv2
-        a = cv2.fastNlMeansDenoisingColored(np.ascontiguousarray(a), None, 5, 5, 5, 15)
+        a = quiet(a)
     Image.fromarray(a).save(ASSETS / f'{name}.webp', quality=88, method=6)
     for s, m in zip(slots, own):
         for n in [n for n in s.material.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image == img]:

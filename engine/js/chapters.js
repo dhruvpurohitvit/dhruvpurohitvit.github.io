@@ -47,7 +47,7 @@ export async function sovereign(root, { project, tier }) {
   }
   const hits = Array.from({ length: 8 }, () => new THREE.Vector4());
   const glass = tier > 2
-    ? new THREE.MeshPhysicalMaterial({ color: 0xc9c4bb, roughness: 0.035, transmission: 1, thickness: 0.09, ior: 1.46, attenuationColor: 0x6d655a, attenuationDistance: 0.55, specularIntensity: 1 })
+    ? new THREE.MeshPhysicalMaterial({ color: 0xe9e5dd, roughness: 0.02, transmission: 1, thickness: 0.09, ior: 1.46, attenuationColor: 0x8a8070, attenuationDistance: 0.9, specularIntensity: 1 })
     : new THREE.MeshPhysicalMaterial({ color: 0x3a3733, roughness: 0.05, transparent: true, opacity: 0.24, specularIntensity: 1, depthWrite: false });
   glass.onBeforeCompile = s => {
     s.uniforms.hits = { value: hits };
@@ -56,7 +56,7 @@ export async function sovereign(root, { project, tier }) {
         vec3 bulge = vec3(0.);
         for (int i = 0; i < 8; i++) {
           vec3 d = position - hits[i].xyz; float e = hits[i].w * exp(-dot(d, d) * 5.5);
-          bulge += normal * e; objectNormal += (d - normal * dot(d, normal)) * e * 11.;
+          bulge += normal * e; objectNormal += (d - normal * dot(d, normal)) * e * 9.;
         }
         objectNormal = normalize(objectNormal);`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += bulge;');
@@ -104,7 +104,7 @@ export async function sovereign(root, { project, tier }) {
         s.o.position.set(CX + mix(s.home.x + 0.12 * sin(t * 0.5 + i * 2), s.goal.x, k), Y + mix(s.home.y + 0.1 * sin(t * 0.62 + i), s.goal.y, k), CZ + mix(s.home.z + 0.1 * cos(t * 0.45 + i * 1.7), s.goal.z, k));
         s.free.setFromEuler(e.set(0.25 * sin(t * 0.4 + i), i * 0.9 + 0.35 * sin(t * 0.3 + i), 0.2 * sin(t * 0.37 + i * 3)));
         s.o.quaternion.slerpQuaternions(s.free, s.flat, ease(k * 1.25));
-        hits[i].set(s.goal.x + (s.front ? 0 : 0.09), s.goal.y, s.goal.z + (s.front ? 0.09 : 0), since < 0 ? 0 : 0.085 * exp(-since * 2.6) * cos(since * 13));
+        hits[i].set(s.goal.x + (s.front ? 0 : 0.09), s.goal.y, s.goal.z + (s.front ? 0.09 : 0), since < 0 ? 0 : 0.17 * exp(-since * 1.9) * cos(since * 9.5));
       });
     },
   };
