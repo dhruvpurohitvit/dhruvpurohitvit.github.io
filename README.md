@@ -1,5 +1,7 @@
 # The Private Machine
 
+**Live site:** [dhruvpurohit.pages.dev](https://dhruvpurohit.pages.dev/)
+
 Portfolio website of Dhruv Purohit. One 3D world: an instant camera on a desk, and a room inside its lens for every project. Nine chapters, and a plain [quick view](quick.html) with the same facts.
 
 ## Change the content
