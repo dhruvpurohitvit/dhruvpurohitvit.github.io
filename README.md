@@ -1,6 +1,6 @@
 # The Private Machine
 
-Portfolio website of Dhruv Purohit. One 3D world, eight chapters, and a plain [quick view](quick.html) with the same facts.
+Portfolio website of Dhruv Purohit. One 3D world: an instant camera on a desk, and a room inside its lens for every project. Nine chapters, and a plain [quick view](quick.html) with the same facts.
 
 ## Change the content
 All text, links and media are in `content/`. Edit `content/profile.json`, then run:
@@ -10,6 +10,8 @@ node build.mjs
 ```
 
 This writes `index.html` and `quick.html`. The site itself is static: no server code, no tracking.
+
+The photos on the desk come from `content/media/photos.webp`: one square per project, side by side, in the order of `projects`. The cards come from `cards`.
 
 ## See it on your computer
 ```bash
@@ -31,6 +33,7 @@ It checks facts, links, file sizes, and that no phone number or private address 
 | `content/` | One person's profile. Replace it to make another site |
 | `engine/js/main.js` | Chapters, tour, keyboard, details |
 | `engine/js/world.js` | Camera path, time of day, loading, quality levels |
+| `engine/js/desk.js` | The camera on the desk: turn, zoom, photos, light |
 | `engine/js/chapters.js` | The five mechanisms |
 | `engine/js/surfaces.js` | Materials, baked light, reflections |
 | `engine/js/lens.js` | Depth of field, bloom, haze, colour |

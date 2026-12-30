@@ -1,4 +1,4 @@
-// The page in a real browser. Needs Playwright. Run: node tests/browser.mjs [tour] (the tour takes 90 seconds)
+// The page in a real browser. Needs Playwright. Run: node tests/browser.mjs [tour] (the tour takes 100 seconds)
 import { createRequire } from 'node:module';
 import http from 'node:http';
 import { readFileSync, existsSync, statSync } from 'node:fs';
@@ -44,13 +44,34 @@ const checks = {
   },
   async 'a panel opens its details, and Escape closes them'() {
     const p = await open();
-    for (const [n, id] of [[2, 'sovereign'], [3, 'bear'], [4, 'pii'], [5, 'stockcast'], [6, 'nyc'], [7, 'experience']]) {
+    for (const [n, id] of [[2, 'sovereign'], [3, 'bear'], [4, 'pii'], [5, 'stockcast'], [6, 'nyc'], [7, 'experience'], [8, 'skills']]) {
       await p.keyboard.press(String(n)); await reach(p, n); await p.waitForTimeout(700);
       await p.click(`#${id} .panel h2`);
       assert(await p.$eval(`#d-${id}`, d => d.open), id);
       await p.keyboard.press('Escape');
       assert(!(await p.$eval(`#d-${id}`, d => d.open)), id);
     }
+    return p;
+  },
+  async 'the camera: turn, zoom, photo, light, and into the lens'() {
+    const p = await open();
+    const toys = f => p.evaluate(`(t => ${f})(window.world3d.toys)`);
+    await p.waitForFunction(() => document.body.classList.contains('desk'), null, { timeout: 60000 });
+    await p.mouse.move(700, 120); await p.mouse.down(); await p.mouse.move(500, 160, { steps: 4 }); await p.mouse.up();
+    await p.waitForFunction(() => Math.abs(window.world3d.toys.yaw) > 0.5, null, { timeout: 15000 });
+    await p.click('#in');
+    await p.waitForFunction(() => window.world3d.toys.zoom < 0.9, null, { timeout: 15000 });
+    await p.click('#left', { force: true }); await p.click('#out');
+    await p.$eval('#spot-dial', b => b.click());
+    assert.equal(await toys('t.time'), 1);
+    await p.$eval('#spot-shutter', b => b.click());
+    await p.waitForSelector('#held.on', { timeout: 30000 });
+    assert.equal(await p.textContent('#held [data-go]'), 'Go inside Sovereign AI');
+    await p.click('#held [data-go]'); await reach(p, 2);
+    await p.keyboard.press('1'); await reach(p, 1);
+    await p.waitForFunction(() => document.body.classList.contains('desk'), null, { timeout: 30000 });
+    await p.$eval('#spot-lens', b => b.click()); await reach(p, 2);
+    assert.deepEqual(p.errors, []);
     return p;
   },
   async 'the resume downloads'() {
@@ -95,19 +116,19 @@ const checks = {
 const tour = async () => {
   const p = await open();
   const seen = [];
-  const end = Date.now() + 100000;
-  while (Date.now() < end && !(seen.at(-1) === 8 && !(await touring(p)))) {
+  const end = Date.now() + 115000;
+  while (Date.now() < end && !(seen.at(-1) === 9 && !(await touring(p)))) {
     const n = await current(p);
-    if (n !== seen.at(-1)) { seen.push(n); console.log(`  chapter ${n} at ${((Date.now() - end) / 1000 + 100).toFixed(1)} s`); }
+    if (n !== seen.at(-1)) { seen.push(n); console.log(`  chapter ${n} at ${((Date.now() - end) / 1000 + 115).toFixed(1)} s`); }
     await p.waitForTimeout(100);
   }
-  assert.deepEqual(seen, [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(seen, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
   assert.deepEqual(p.errors, []);
   return p;
 };
 
 let failed = 0;
-const run = process.argv[2] === 'tour' ? { 'the tour plays all 8 chapters untouched': tour } : checks;
+const run = process.argv[2] === 'tour' ? { 'the tour plays all 9 chapters untouched': tour } : checks;
 const only = process.argv[2] === 'tour' ? undefined : process.argv[2];
 for (const [name, f] of Object.entries(run)) {
   if (only && !name.includes(only)) continue;

@@ -74,3 +74,14 @@ save('brushed_r', .31 + .34 * (lines - .5) + .34 * (smudge - .5))
 fib = noise(1.0, 1, 1, 30, 500)
 save('paper', np.clip(.93 + .09 * (fib - .5) + .06 * (big - .5), 0, 1))
 save('paper_n', normal(fib, 1.4))
+
+# leather: small rounded cells with creases between them
+from scipy.spatial import cKDTree
+M = 512
+pts = (np.stack(np.meshgrid(np.arange(34), np.arange(34), indexing='ij'), -1).reshape(-1, 2) + rng.uniform(.08, .92, (34 * 34, 2))) / 34
+yy, xx = np.meshgrid(np.arange(M) / M, np.arange(M) / M, indexing='ij')
+d, _ = cKDTree(pts, boxsize=1).query(np.stack([yy, xx], -1).reshape(-1, 2), k=2)
+crease = step(0, .011, (d[:, 1] - d[:, 0]).reshape(M, M))
+grain = noise(1.2, 1, 1, 4, 300)[::2, ::2]
+save('leather_n', normal(crease * .8 + grain * .5, 2.4))
+save('leather_r', .72 - .22 * crease + .2 * (grain - .5))

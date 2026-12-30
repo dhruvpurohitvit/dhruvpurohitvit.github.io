@@ -14,7 +14,7 @@ execFileSync('node', ['build.mjs']);
 for (const n of ["index", "quick"]) assert(readFileSync(`${n}.html`, "utf8") === pages[n], `${n}.html is older than content/profile.json: run node build.mjs`);
 
 // 2. facts from the brief are on both pages
-for (const fact of ['2,000 automated tests', '562,256 records', '14 quality checks', '36% less error than repeating last year’s sales', '148 Australian retail markets', '33 patterns', 'My team built', '1.00 to 0.74', '29 June to 29 October 2026', 'December 2024 to May 2025', '8.56/10', 'dhruvpurohit124@gmail.com'])
+for (const fact of ['2,000+ automated tests', '562,256 records', '14 quality checks', '36% less error than repeating last year’s sales', '148 Australian retail markets', '33 patterns', 'My team built', '1.00 to 0.74', '29 June to 29 October 2026', 'December 2024 to May 2025', '8.56/10', 'dhruvpurohit124@gmail.com'])
   for (const n of ['index', 'quick']) assert(plain(pages[n]).includes(fact), `"${fact}" is missing in ${n}.html`);
 
 // 3. things that must never be said or shown

@@ -1,0 +1,291 @@
+// The desk: an instant camera to turn, zoom and use, photos of the projects, and cards about work and study.
+import * as THREE from 'three';
+import { texture } from './surfaces.js';
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const B = (x, y, z) => V(x, z, -y); // Blender has z up, three.js has y up
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const ease = t => { t = clamp(t); return t * t * (3 - 2 * t); };
+const HAND = 'Kalam, cursive', FONT = 'Instrument, "Helvetica Neue", Arial, sans-serif';
+
+// These must match tools/room.py
+export const LENS = B(0.34, 0.06, 0.94);
+const TOP = 0.76, W = 0.14, H = 0.168;
+const PRINTS = [[0.03, -0.165, 0.16], [0.195, -0.17, -0.09], [0.36, -0.155, 0.05], [0.535, -0.17, -0.13], [0.70, -0.16, 0.10]];
+const SLOT = B(0.34, 0.1, TOP + 0.05);
+const UP = V(0, 1, 0), RIGHT = V(1, 0, 0);
+const lying = turn => new THREE.Quaternion().setFromAxisAngle(UP, turn).multiply(new THREE.Quaternion().setFromAxisAngle(RIGHT, -Math.PI / 2));
+
+function paint(w, h, draw, flipY) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  draw(c.getContext('2d'));
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  t.flipY = flipY;
+  return t;
+}
+const photo = (image, i, name, flipY) => paint(560, 672, g => {
+  g.fillStyle = '#f1ede3'; g.fillRect(0, 0, 560, 672);
+  const s = image.height;
+  g.drawImage(image, s * i, 0, s, s, 36, 36, 488, 488);
+  g.fillStyle = '#2a2723'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = `700 60px ${HAND}`; g.fillText(name, 280, 604, 500);
+}, flipY);
+const card = ([title, ...lines]) => paint(840, 560, g => {
+  g.fillStyle = '#f6f1e4'; g.fillRect(0, 0, 840, 560);
+  g.strokeStyle = '#b9c4c9'; g.lineWidth = 2;
+  for (let y = 176; y < 540; y += 74) { g.beginPath(); g.moveTo(0, y); g.lineTo(840, y); g.stroke(); }
+  g.strokeStyle = '#d9583b'; g.beginPath(); g.moveTo(0, 126); g.lineTo(840, 126); g.stroke();
+  g.fillStyle = '#23211d'; g.font = `700 76px ${HAND}`; g.fillText(title, 48, 104, 744);
+  g.font = `400 50px ${HAND}`; lines.forEach((l, i) => g.fillText(l, 48, 236 + i * 74, 744));
+}, false);
+
+/** Looks for the photos and cards that lie on the desk, by material name. */
+export async function papers(profile) {
+  const atlas = (await texture('content/media/photos.webp')).image;
+  const looks = {};
+  profile.projects.forEach((p, i) => (looks[`print${i}`] = { color: 0xffffff, roughness: 0.32, map: photo(atlas, i, p.name, false) }));
+  profile.cards.forEach((c, i) => (looks[`card${i}`] = { color: 0xffffff, roughness: 0.9, map: card(c.lines) }));
+  return looks;
+}
+
+export async function desk({ room, machine, profile, state, wake, lens }) {
+  const atlas = (await texture('content/media/photos.webp')).image;
+  const names = profile.projects.map(p => p.name);
+  const parts = {};
+  machine.updateMatrixWorld(true);
+  for (const o of [...machine.children]) parts[o.name.replace(/[^a-z]/g, '')] = o;
+  // the barrel turns round the middle of the lens
+  const barrel = new THREE.Group();
+  barrel.position.copy(LENS);
+  room.add(barrel);
+  barrel.updateMatrixWorld(true);
+  barrel.attach(parts.barrel);
+  barrel.attach(parts.glass);
+  const ringText = paint(1024, 1024, g => {
+    g.translate(512, 512); g.fillStyle = '#e9e2d2'; g.font = `600 47px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const text = `${profile.person.name.toUpperCase()}   ·   PRIVATE MACHINE   ·   PUNE   ·   `, step = Math.PI * 2 / text.length;
+    [...text].forEach((c, i) => { g.save(); g.rotate(i * step - 0.62); g.fillText(c, 0, -462); g.restore(); });
+  }, true);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.0575, 0.0692, 96), new THREE.MeshStandardMaterial({ map: ringText, transparent: true, roughness: 0.5, depthWrite: false }));
+  const uv = ring.geometry.attributes.uv, at = ring.geometry.attributes.position;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, at.getX(i) / 0.1384 + 0.5, at.getY(i) / 0.1384 + 0.5);
+  ring.position.set(0, 0, 0.0442);
+  barrel.add(ring);
+  const dial = new THREE.Group();
+  dial.position.copy(B(0.2, 0.05, 0.89));
+  room.add(dial);
+  dial.updateMatrixWorld(true);
+  dial.attach(parts.dial);
+  const buttonHome = parts.shutter.position.z;
+  const bulb = parts.flash.material;
+
+  // one loose photo: it comes out of the slot, or is picked up from the desk
+  const loose = new THREE.Group();
+  const front = new THREE.MeshStandardMaterial({ roughness: 0.3, emissive: 0xffffff, emissiveIntensity: 0 });
+  const edge = new THREE.MeshStandardMaterial({ color: 0xe9e4d8, roughness: 0.6 });
+  const sheet = new THREE.Mesh(new THREE.BoxGeometry(W, H, 0.0012), [edge, edge, edge, edge, front, edge]);
+  sheet.castShadow = true;
+  const veil = new THREE.Mesh(new THREE.PlaneGeometry(W * 488 / 560, W * 488 / 560), new THREE.MeshStandardMaterial({ color: 0x2b2a27, roughness: 0.3, transparent: true, polygonOffset: true, polygonOffsetFactor: -2 }));
+  veil.position.set(0, H / 2 - W * 280 / 560, 0.0009);
+  loose.add(sheet, veil);
+  loose.visible = false;
+  room.add(loose);
+  const faces = names.map((n, i) => { const t = photo(atlas, i, n, true); return t; });
+
+  const me = {
+    yaw: 0, pitch: 0, zoom: 1, time: null, now: 0, focus: null, flash: 0, busy: false, touched: false, barrel,
+  };
+  const want = { yaw: 0, pitch: 0, zoom: 1 };
+  let spin = 0, held = -1, from = null, clock = 0, leaving = 0, next = 0, press = 9, dialWant = 0, inView = false, over = null, wait = 0;
+  const pose = { p: V(0, 0, 0), q: new THREE.Quaternion() }, start = { p: V(0, 0, 0), q: new THREE.Quaternion() };
+
+  function show(i, source) {
+    held = i;
+    from = source;
+    clock = 0;
+    leaving = 0;
+    front.map = front.emissiveMap = faces[i];
+    front.needsUpdate = true;
+    loose.visible = true;
+    const [x, y, r] = PRINTS[i];
+    if (source === 'slot') { start.p.copy(SLOT); start.q.copy(lying(0)); } else { start.p.copy(B(x, y, TOP + 0.003)); start.q.copy(lying(r)); }
+    $go.textContent = `Go inside ${names[i]}`;
+    $say.textContent = `Photo of ${names[i]}`;
+    wake();
+  }
+  const putBack = () => { if (held >= 0 && !leaving) { leaving = 1e-6; pose.p.copy(loose.position); pose.q.copy(loose.quaternion); wake(); } };
+  function shoot() {
+    press = 0;
+    const i = next;
+    next = (next + 1) % names.length;
+    show(i, 'slot');
+  }
+  const setDial = () => {
+    me.touched = true;
+    me.time = me.time === null ? (me.now > 0.5 ? 2 : 1) : (me.time + 1) % 3;
+    dialWant = -me.time * 1.1;
+    $say.textContent = ['Morning', 'Golden hour', 'Night'][me.time];
+    wake();
+  };
+  const turn = (a, z = 1) => { me.touched = true; want.yaw += a; want.zoom = clamp(want.zoom * z, 0.42, 1.12); wake(); };
+
+  // ---- controls on the page ----
+  const $ = s => document.querySelector(s);
+  const $say = $('#say'), $go = $('#held [data-go]'), box = $('#toys'), $held = $('#held');
+  const spots = [
+    { el: $('#spot-lens'), at: LENS.clone().add(V(0, 0.0, 0.056)), run: () => state.go(1) },
+    { el: $('#spot-shutter'), at: B(0.48, 0.045, 0.89), run: () => { me.touched = true; shoot(); } },
+    { el: $('#spot-dial'), at: B(0.2, 0.045, 0.89), run: setDial },
+    { el: $('#spot-photos'), at: B(0.60, -0.285, 0.735), run: () => show(held < 0 ? next : (held + 1) % names.length, 'desk') },
+  ];
+  spots.forEach(s => s.el.addEventListener('click', s.run));
+  $('#left').addEventListener('click', () => turn(-0.6));
+  $('#right').addEventListener('click', () => turn(0.6));
+  $('#in').addEventListener('click', () => turn(0, 0.78));
+  $('#out').addEventListener('click', () => turn(0, 1.28));
+  $go.addEventListener('click', () => { const i = held; putBack(); state.go(i + 1); });
+  $('#held [data-back]').addEventListener('click', putBack);
+
+  // ---- fingers and mouse ----
+  const ray = new THREE.Raycaster(), spot = new THREE.Vector2(), fingers = new Map();
+  let moved = 0, gap = 0, camera = null;
+  const mine = e => inView && !e.target.closest?.('.panel, header, #bar, dialog, #toys button, #held');
+  function hit(e) {
+    if (!camera) return null;
+    spot.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
+    ray.setFromCamera(spot, camera);
+    const h = ray.intersectObject(room, true).find(x => x.object.visible && x.object !== veil);
+    for (let o = h?.object; o; o = o.parent) {
+      const kind = o.userData.kind || '';
+      if (o === loose) return { name: `Go inside ${names[held]}`, run: () => $go.click() };
+      if (o === barrel) return { name: 'Go inside', run: () => state.go(1) };
+      if (o === dial) return { name: 'Change the light', run: setDial };
+      if (o === parts.shutter) return { name: 'Take a photo', run: spots[1].run };
+      if (/^print\d/.test(kind)) return { name: names[+kind[5]], run: () => show(+kind[5], 'desk') };
+      if (/^card\d/.test(kind)) return { name: profile.cards[+kind[4]].lines[0], run: () => state.go(profile.cards[+kind[4]].chapter) };
+    }
+    return null;
+  }
+  addEventListener('pointerdown', e => {
+    if (!mine(e) || e.button > 0) return;
+    fingers.set(e.pointerId, [e.clientX, e.clientY]);
+    moved = 0; gap = 0; spin = 0;
+  });
+  addEventListener('pointermove', e => {
+    const was = fingers.get(e.pointerId);
+    if (!was) {
+      if (e.pointerType === 'mouse') { over = mine(e) ? hit(e) : null; document.body.classList.toggle('pointing', !!over); document.body.classList.toggle('turning', inView && mine(e) && !over); $('#tip').textContent = over?.name || ''; $('#tip').style.transform = `translate(${Math.min(e.clientX + 16, innerWidth - 220)}px, ${e.clientY + 18}px)`; }
+      return;
+    }
+    const dx = e.clientX - was[0], dy = e.clientY - was[1];
+    fingers.set(e.pointerId, [e.clientX, e.clientY]);
+    moved += Math.abs(dx) + Math.abs(dy);
+    if (fingers.size === 2) {
+      const [a, b] = [...fingers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (gap) turn(0, gap / d);
+      gap = d;
+    } else if (moved > 6) {
+      const a = -dx * 4.4 / Math.max(innerWidth, 700);
+      turn(a);
+      spin = a * 40;
+      want.pitch = clamp(want.pitch + dy * 1.6 / innerHeight, -0.26, 0.85);
+    }
+  });
+  const lift = e => {
+    if (!fingers.delete(e.pointerId)) return;
+    if (e.type === 'pointerup' && moved <= 6) { me.touched = true; const h = hit(e); if (h) h.run(); else putBack(); }
+    wake();
+  };
+  addEventListener('pointerup', lift);
+  addEventListener('pointercancel', lift);
+  // pinch on a laptop touchpad arrives as a wheel event with ctrl
+  addEventListener('wheel', e => { if (inView && e.ctrlKey) { e.preventDefault(); turn(0, Math.exp(e.deltaY * 0.01)); } }, { passive: false });
+
+  /** Before the camera is placed. `near` is 1 at the desk and 0 at the lens. */
+  me.move = (dt, now, near) => {
+    if (fingers.size === 0 && Math.abs(spin) > 0.01) { want.yaw += spin * dt; spin *= Math.exp(-dt * 3.2); }
+    if (near < 0.98) { // on the way in, everything turns back to the front by the shortest way
+      want.yaw = Math.atan2(Math.sin(want.yaw), Math.cos(want.yaw));
+      if (Math.abs(me.yaw - want.yaw) > Math.PI) me.yaw = Math.atan2(Math.sin(me.yaw), Math.cos(me.yaw));
+      if (near < 0.02) want.yaw = want.pitch = me.yaw = me.pitch = spin = 0, want.zoom = me.zoom = 1;
+    }
+    const k = state.calm ? 1 : 1 - Math.exp(-dt * 9);
+    const sway = me.touched || state.calm ? 0 : 0.13 * Math.sin(now * 0.55); // shows that it can be turned
+    me.yaw += (want.yaw + sway - me.yaw) * k;
+    me.pitch += (want.pitch - me.pitch) * k;
+    me.zoom += (want.zoom - me.zoom) * k;
+  };
+
+  /** After the camera is placed. */
+  me.update = (dt, cam, near, visible) => {
+    camera = cam;
+    inView = visible && near > 0.9;
+    document.body.classList.toggle('desk', inView);
+    if (!inView) { document.body.classList.remove('pointing', 'turning'); over = null; $('#tip').textContent = ''; if (held >= 0 && !leaving) putBack(); }
+    // the tour takes a photo of the first project, and then flies into it
+    wait = state.touring && inView ? wait + dt : 0;
+    if (wait > 2 && wait - dt <= 2 && held < 0) { next = 0; shoot(); }
+    press += dt;
+    const down = Math.max(0, 1 - Math.abs(press - 0.09) / 0.09);
+    parts.shutter.position.z = buttonHome - 0.006 * down;
+    me.flash = press > 0.1 && press < 1.2 ? Math.exp(-(press - 0.1) * 9) : 0;
+    bulb.emissive.setScalar(1);
+    bulb.emissiveIntensity = me.flash * 60;
+    dial.rotation.z += (dialWant - dial.rotation.z) * (1 - Math.exp(-dt * 10));
+
+    me.focus = null;
+    if (held >= 0) {
+      clock += state.calm ? 9 : dt;
+      const out = from === 'slot' ? 1.15 : 0; // seconds in the slot
+      const slide = ease((clock - 0.25) / 0.8);
+      const tan = Math.tan(cam.fov * Math.PI / 360), tall = innerWidth < 760;
+      const away = H / ((tall ? 0.42 : 0.52) * 2 * tan);
+      const ndc = V(tall ? 0 : 0.36, tall ? 0.16 : 0.10, 0.5).unproject(cam).sub(cam.position).normalize();
+      const dir = V(0, 0, -1).applyQuaternion(cam.quaternion);
+      const target = ndc.multiplyScalar(away / Math.max(0.3, ndc.dot(dir))).add(cam.position);
+      if (leaving) {
+        leaving += state.calm ? 9 : dt * 1.7;
+        const t = ease(leaving), [x, y, r] = PRINTS[held];
+        loose.position.lerpVectors(pose.p, B(x, y, TOP + 0.003), t);
+        loose.position.y += 0.05 * Math.sin(Math.PI * t);
+        loose.quaternion.slerpQuaternions(pose.q, lying(r), t);
+        if (t >= 1) { held = -1; loose.visible = false; }
+        me.focus = [loose.position.distanceTo(cam.position), 1 - ease(leaving * 2)];
+      } else {
+        const t = ease((clock - out) / 0.85);
+        const a = start.p.clone();
+        if (from === 'slot') a.z += 0.165 * slide;
+        loose.position.lerpVectors(a, target, t);
+        loose.position.y += 0.03 * Math.sin(Math.PI * t);
+        loose.quaternion.slerpQuaternions(start.q, cam.quaternion, t);
+        if (t > 0.5 && !state.calm) loose.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.05 * Math.sin(clock * 0.9), 0.09 * Math.sin(clock * 0.7), -0.03)));
+        me.focus = [loose.position.distanceTo(cam.position), t];
+      }
+      const shownBy = from === 'slot' ? ease((clock - 1.3) / 2.4) : 1; // the picture appears slowly
+      veil.material.opacity = 1 - shownBy;
+      veil.visible = shownBy < 0.99;
+      const lit = leaving ? 1 - ease(leaving * 2) : ease((clock - out) / 0.8);
+      front.emissiveIntensity = (0.10 + 0.08 * me.now) * lit / lens.look.exposure.value; // readable at night too
+      sheet.castShadow = lit < 0.1;
+    }
+    const holding = held >= 0 && !leaving && clock > (from === 'slot' ? 1.7 : 0.6);
+    $held.classList.toggle('on', holding && inView);
+    document.body.classList.toggle('holding', held >= 0 && !leaving && inView);
+    if (holding) {
+      const p = loose.position.clone().add(V(0, -H * 0.58, 0).applyQuaternion(loose.quaternion)).project(cam);
+      $held.style.transform = `translate(${(p.x + 1) / 2 * innerWidth}px, ${(1 - p.y) / 2 * innerHeight}px) translate(-50%, 0)`;
+    }
+    box.classList.toggle('quiet', held >= 0 && !leaving);
+    if (inView) for (const s of spots) {
+      const to = cam.position.clone().sub(s.at).normalize(), p = s.at.clone().project(cam);
+      const seen = s.el.id === 'spot-photos' ? to.z > 0 : to.z > 0.35;
+      s.el.style.transform = `translate(${((p.x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - p.y) / 2 * innerHeight).toFixed(1)}px)`;
+      s.el.classList.toggle('on', seen && Math.abs(p.x) < 0.98 && Math.abs(p.y) < 0.9);
+    }
+    me.busy = held >= 0 || press < 1.3 || fingers.size > 0 || Math.abs(spin) > 0.01 || Math.abs(dial.rotation.z - dialWant) > 0.01;
+  };
+  return me;
+}

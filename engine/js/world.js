@@ -4,6 +4,7 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/meshopt_decoder.module.js';
 import { surface, texture, baked, bakedUniforms, Mirror, captureLight } from './surfaces.js';
 import { Lens } from './lens.js';
+import { desk, papers, LENS } from './desk.js';
 import { CX, CZ, sovereign, bear, pii, stockcast, nyc } from './chapters.js';
 
 const query = new URLSearchParams(location.search);
@@ -23,13 +24,13 @@ const TIERS = [
 ];
 
 // ---- where the camera stands ----
-const MACHINE = B(0.34, 0.22, 0.9);
-const PORT = B(0.34, 0.06, 0.9135);
+const MACHINE = B(0.34, 0.17, 0.925);
 const ROOM = {
-  intro: { at: B(-0.52, -1.62, 1.2), look: B(0.34, 0.24, 0.93), shift: [0.13, 0], rise: 0.17 },
-  door: { at: B(0.34, -0.012, 0.9135), look: B(0.34, 0.6, 0.9135), shift: [0, 0], rise: 0 },
-  read: { at: B(-0.1, -1.9, 1.22), look: B(0.2, 0.3, 0.98), shift: [0, 0], rise: 0 },
-  night: { at: B(-0.62, -1.38, 1.13), look: B(0.34, 0.24, 0.92), shift: [0.14, 0], rise: 0.19 },
+  intro: { at: B(-0.26, -1.16, 1.15), look: B(0.34, 0.12, 0.905), shift: [0.15, 0], rise: 0.23 },
+  door: { at: B(0.34, -0.058, 0.94), look: B(0.34, 0.6, 0.94), shift: [0, 0], rise: 0 },
+  work: { at: B(-0.34, -0.60, 1.52), look: B(-0.325, -0.06, 0.76), shift: [0.17, 0], rise: 0.22, cards: true },
+  study: { at: B(0.06, -0.86, 1.62), look: B(0.05, -0.02, 0.78), shift: [0.17, 0], rise: 0.22, cards: true },
+  night: { at: B(-0.22, -1.06, 1.12), look: B(0.34, 0.12, 0.905), shift: [0.16, 0], rise: 0.19 },
 };
 const PITCH = 11.5; // distance between two rooms inside
 const STAND = V(-0.35, 2.3, 4.6);
@@ -80,14 +81,16 @@ export async function start(state) {
   renderer.toneMapping = THREE.NoToneMapping; // the lens does it
   renderer.info.autoReset = false;
   const profile = await (await fetch('content/profile.json')).json();
-  await document.fonts.load('600 40px Host');
-  await document.fonts.load('400 40px Host');
+  await document.fonts.load('600 40px Instrument');
+  await document.fonts.load('400 40px Instrument');
+
+  await Promise.all(['700 60px Kalam', '400 50px Kalam'].map(f => document.fonts.load(f)));
 
   const phone = matchMedia('(pointer: coarse)').matches || innerWidth < 760;
   let tier = query.has('tier') ? +query.get('tier') : phone ? 1 : 3;
   const fixedTier = query.has('tier');
   const lens = new Lens(renderer);
-  let mirror = null;
+  let mirror = null, dirty = true;
   const camera = new THREE.PerspectiveCamera(32, 1, 0.02, 60);
 
   // ================================================================ the room outside
@@ -98,11 +101,12 @@ export async function start(state) {
   const roomMaps = { room: [], desk: [] };
   for (const part of ['room', 'desk']) roomMaps[part].push(await texture(`engine/assets/${part}_day.webp`));
   const [roomModel, machine, ao] = await Promise.all([model('room'), model('machine'), texture('engine/assets/machine_ao.webp')]);
+  const paperLooks = await papers(profile);
   // evening and night arrive later; until then the day map stands in for them
   const dressRoom = () => Promise.all(roomModel.children.map(part => {
     const day = roomMaps[part.name][0];
     const [d, g, n] = [day, roomMaps[part.name][1] || day, roomMaps[part.name][2] || day];
-    return dressBaked(part, roomLight, [d, g, n]);
+    return dressBaked(part, roomLight, [d, g, n], paperLooks);
   }));
   await dressRoom();
   room.add(roomModel);
@@ -113,30 +117,21 @@ export async function start(state) {
   room.add(outside);
 
   ao.channel = 1;
-  const segments = [];
   const jobs = [];
   const glow = new THREE.MeshBasicMaterial({ color: 0xff7a10 });
   machine.traverse(o => {
-    if (/^seg\d/.test(o.name)) segments[+o.name[3]] = o;
     if (!o.isMesh) return;
     o.castShadow = true;
     o.receiveShadow = true;
     const k = kind(o.material);
-    if (o.name.startsWith('led') && k === 'accent' || o.name.startsWith('rod')) { o.material = glow; o.castShadow = false; return; }
-    if (k === 'smoke') {
-      o.material = new THREE.MeshPhysicalMaterial({ color: 0x0b0a0a, roughness: 0.06, transparent: true, opacity: 0.62, side: THREE.DoubleSide, depthWrite: false });
-      o.castShadow = false;
-      return;
-    }
-    if (o.name.startsWith('glass')) {
-      o.material = new THREE.MeshPhysicalMaterial({ color: 0x050506, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.02 });
-      return;
-    }
-    jobs.push(surface(k, k === 'travertine' ? { tile: 0.55 } : {}).then(m => { m.aoMap = ao; m.aoMapIntensity = 1; o.material = m; }));
+    if (k === 'accent') { o.material = glow; o.castShadow = false; return; }
+    if (k === 'dark') { o.material = new THREE.MeshPhysicalMaterial({ color: 0x050506, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.02 }); return; }
+    if (k === 'paper') { o.material = new THREE.MeshPhysicalMaterial({ color: 0xd9d6cd, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.06 }); return; }
+    jobs.push(surface(k).then(m => { m.aoMap = ao; m.aoMapIntensity = 1; o.material = m; }));
   });
   await Promise.all(jobs);
-  const segmentHome = segments.map(o => o.position.x);
   room.add(machine);
+  const toys = await desk({ room, machine, profile, state, lens, wake: () => (dirty = true) });
 
   const roomKey = new THREE.DirectionalLight(0xffffff, 1);
   roomKey.castShadow = true;
@@ -161,13 +156,13 @@ export async function start(state) {
     roomKey.position.z += sway * 0.35;
     if (!roomEnv || Math.abs(time - roomEnvTime) > (tier < 2 ? 0.2 : 0.07)) {
       const old = roomEnv;
-      roomEnv = captureLight(renderer, room, B(0.2, -0.35, 1.12), roomLight, [machine]);
+      roomEnv = captureLight(renderer, room, B(0.2, -0.35, 1.12), roomLight, [machine, toys.barrel]);
       room.environment = roomEnv.texture;
       roomEnvTime = time;
       old?.dispose();
     }
     const u = lens.look;
-    u.exposure.value = Math.exp(mix(Math.log(a.exposure), Math.log(b.exposure), f));
+    u.exposure.value = Math.exp(mix(Math.log(a.exposure), Math.log(b.exposure), f)) * (1 + 1.6 * toys.flash);
     u.haze.value.copy(haze.setRGB(...a.haze)).lerp(haze.setRGB(...b.haze), f);
     u.hazeAmount.value = 0.012;
     u.lift.value.fromArray(a.lift).lerp(V(...b.lift), f);
@@ -281,6 +276,7 @@ export async function start(state) {
   function resize() {
     W = innerWidth;
     H = innerHeight;
+    document.body.classList.toggle('plain-film', tier < 2); // live blur costs too much on slow devices
     const q = TIERS[tier], ratio = Math.min(devicePixelRatio || 1, q.ratio);
     renderer.setPixelRatio(1);
     renderer.setSize(Math.round(W * ratio), Math.round(H * ratio), false);
@@ -310,44 +306,74 @@ export async function start(state) {
     camera.position.lerpVectors(from, to, f);
     camera.quaternion.slerpQuaternions(qFrom, qTo, f);
   }
+  const spin = new THREE.Spherical(), arm = V(), BOX = [B(-3.0, -3.2, 0.8), B(1.78, 1.38, 3)];
   function roomPose(a, b, f) {
     setView(a.at, facing(q0, a.at, a.look), b.at, facing(q1, b.at, b.look), f);
+    view.widen = 1;
     if (portrait()) { // stand further back on a phone, except at the door
       const far = mix(a === ROOM.door ? 0 : 1, b === ROOM.door ? 0 : 1, f);
-      camera.position.add(V(0.1, -0.05, -0.22 * far));
+      camera.position.add(V(0.10, 0.0, -0.10 * far).multiplyScalar(far));
     }
     view.shiftX = mix(a.shift[0], b.shift[0], f);
     view.shiftY = mix(a.rise, b.rise, f);
-    view.focus = camera.position.distanceTo(MACHINE) - 0.12;
+    const depth = p => (p.cards ? p.at.distanceTo(p.look) : p.at.distanceTo(LENS) - 0.02);
+    view.focus = mix(depth(a), depth(b), f);
+  }
+  /** The visitor walks round the camera on the desk. `near` fades this out on the way into the lens. */
+  function turnAround(near) {
+    if (Math.abs(toys.yaw) + Math.abs(toys.pitch) + Math.abs(toys.zoom - 1) < 1e-4 || near <= 0) return;
+    arm.copy(camera.position).sub(MACHINE);
+    spin.setFromVector3(arm);
+    const wanted = spin.radius * mix(1, toys.zoom, near), before = spin.clone();
+    spin.theta += toys.yaw * near;
+    spin.phi = clamp(spin.phi - toys.pitch * near, 0.42, 1.5);
+    // look at the same spot in the picture after the turn
+    const look = V(0, 0, -1).applyQuaternion(camera.quaternion).applyAxisAngle(V(0, 1, 0), toys.yaw * near);
+    look.applyAxisAngle(V(1, 0, 0).applyQuaternion(camera.quaternion).applyAxisAngle(V(0, 1, 0), toys.yaw * near), spin.phi - before.phi);
+    arm.setFromSpherical(spin).normalize();
+    let radius = wanted;
+    for (const [axis, side] of [['x', 0], ['x', 1], ['z', 0], ['z', 1]]) {
+      const wall = side ? Math.max(BOX[0][axis], BOX[1][axis]) : Math.min(BOX[0][axis], BOX[1][axis]);
+      const k = (wall - MACHINE[axis]) / arm[axis];
+      if (k > 0) radius = Math.min(radius, k);
+    }
+    camera.position.copy(MACHINE).addScaledVector(arm, radius);
+    camera.quaternion.setFromRotationMatrix(m4.lookAt(V(0, 0, 0), look, THREE.Object3D.DEFAULT_UP));
+    view.widen = Math.min(1.7, wanted / radius);
+    view.focus = Math.max(0.2, radius - 0.14);
   }
 
-  let drift = 0;
+  let drift = 0, daylight = 0;
   function pose(p, time) {
-    const i = Math.min(6, Math.floor(p)), f = p - i;
+    const i = Math.min(7, Math.floor(p)), f = p - i;
     view.fade = 1;
     view.blur = 0;
     view.open = 0;
+    view.near = 0;
     const last = INSIDE.length; // chapters 1 to 5 are inside
     if (p < 0.5 || p >= last + 0.5) {
       view.inRoom = true;
       if (p < 0.5) {
         const g = f / 0.5;
         roomPose(ROOM.intro, ROOM.door, smooth(g) * 0.35 + g * g * g * 0.65);
-        view.fade = 1 - smooth((g - 0.84) / 0.15);
-        view.open = smooth(g * 2.4) * (1 - smooth((g - 0.8) * 5));
-        view.time = drift;
+        view.near = 1 - smooth(g * 2.4);
+        turnAround(view.near);
+        view.fade = 1 - smooth((g - 0.86) / 0.13);
+        view.open = smooth(g * 1.6);
+        view.time = daylight;
       } else if (p < last + 1) {
         const g = 1 - (f - 0.5) / 0.5;
-        roomPose(ROOM.read, ROOM.door, smooth(g) * 0.35 + g * g * g * 0.65);
-        view.fade = 1 - smooth((g - 0.84) / 0.15);
-        view.time = 1.12;
-        view.blur = 1 - g;
-      } else {
+        roomPose(ROOM.work, ROOM.door, smooth(g) * 0.35 + g * g * g * 0.65);
+        view.fade = 1 - smooth((g - 0.86) / 0.13);
+        view.time = 1;
+      } else if (p < last + 2) {
         const g = smooth(p - last - 1);
-        roomPose(ROOM.read, ROOM.night, g);
-        view.time = mix(1.12, 2, g);
-        view.blur = 1 - g;
-        view.open = 0.35 * g;
+        roomPose(ROOM.work, ROOM.study, g);
+        view.time = mix(1, 1.25, g);
+      } else {
+        const g = smooth(p - last - 2);
+        roomPose(ROOM.study, ROOM.night, g);
+        view.time = mix(1.25, 2, g);
       }
       return;
     }
@@ -419,7 +445,7 @@ export async function start(state) {
     cut = clamp(cut + (cutting ? -dt : dt) * 4);
     if (cutting && cut === 0 && steady > 0.12) {
       position = state.position + (position < state.position ? -0.22 : 0.22) * (state.calm ? 0 : 1);
-      position = clamp(position, 0, 7);
+      position = clamp(position, 0, 8);
       cutting = false;
     }
     if (!cutting) position += (state.position - position) * e;
@@ -427,17 +453,21 @@ export async function start(state) {
     eased.x += (pointer.x - eased.x) * (1 - Math.exp(-dt * 3));
     eased.y += (pointer.y - eased.y) * (1 - Math.exp(-dt * 3));
     if (position < 0.4 && !state.calm && !query.has('still')) drift = 0.42 - 0.42 * Math.cos(now / 11); // the sun moves by itself
+    const goal = toys.time === null ? drift : toys.time;
+    daylight = state.calm || query.has('still') ? goal : toys.time === null ? daylight + (goal - daylight) * Math.min(1, dt * 2) : daylight + clamp(goal - daylight, -dt * 1.1, dt * 1.1);
+    toys.now = daylight;
+    toys.move(dt, now, view.near ?? 1);
     pose(position, now);
 
     // a hand-held calm drift, never enough to disturb reading
     if (!state.calm) {
-      const s = view.inRoom ? 0.012 * view.fade : 0.05;
+      const s = view.inRoom ? 0.008 * view.fade : 0.05;
       camera.position.x += s * (Math.sin(now * 0.31) + eased.x * 0.9);
       camera.position.y += s * (0.6 * Math.sin(now * 0.23 + 1) - eased.y * 0.5);
     }
     const aspect = W / H;
     // keep about the same width of the scene in view, also on a tall phone
-    const base = view.inRoom ? 0.545 : view.wide;
+    const base = view.inRoom ? 0.56 * (view.widen || 1) : view.wide;
     const tan = Math.max(0.3, base / Math.max(aspect, 0.2) / (aspect < 1 ? 1.28 : 1));
     camera.fov = 2 * Math.atan(tan) * 180 / Math.PI;
     camera.near = view.inRoom ? 0.008 : 0.06;
@@ -447,13 +477,15 @@ export async function start(state) {
     else camera.setViewOffset(W, H, -W * view.shiftX, H * 0.02, W, H);
     camera.updateMatrixWorld();
 
+    toys.update(dt, camera, view.near, view.inRoom && !document.querySelector('dialog[open]'));
+    if (toys.focus) view.focus = mix(view.focus, toys.focus[0], toys.focus[1]);
     const u = lens.look;
     u.time.value = now;
     u.fade.value = view.fade * cut;
     u.focus.value = view.focus;
     const small = lens.height / 900;
     u.maxBlur.value = mix(8, 15, view.blur || 0) * small;
-    u.aperture.value = (view.inRoom ? mix(15, 46, view.blur || 0) : 9) * small;
+    u.aperture.value = 9 * small;
 
     // mechanisms run while their chapter is open, and run backwards when the visitor leaves
     places.forEach((p, i) => {
@@ -473,7 +505,8 @@ export async function start(state) {
     let scene, uniforms, level;
     if (view.inRoom) {
       setRoomTime(view.time, eased.x);
-      segments.forEach((o, i) => { o.position.x = segmentHome[i] + (i - 2) * 0.022 * view.open; });
+      toys.barrel.rotation.z = -1.3 * view.open;
+      toys.barrel.position.z = LENS.z + 0.010 * view.open;
       [scene, uniforms, level] = [room, roomLight, 0.76];
     } else {
       const a = INSIDE[view.k], b = INSIDE[view.next], t = view.mixNext, active = t > 0.5 ? view.next : view.k;
@@ -508,7 +541,7 @@ export async function start(state) {
     const dt = before ? Math.min(0.1, (ms - before) / 1000) : 1 / 60;
     const real = before ? ms - before : 0;
     before = ms;
-    const still = state.calm && Math.abs(state.position - position) < 0.0004 && cut === 1 && !dirty;
+    const still = state.calm && Math.abs(state.position - position) < 0.0004 && cut === 1 && !dirty && !toys.busy;
     if (still) return;
     dirty = false;
     draw(dt);
@@ -523,8 +556,7 @@ export async function start(state) {
     times = [];
     spent = 0;
   }
-  let dirty = true;
-  const world = { get tier() { return tier; }, info: renderer.info, draw, need, places, get position() { return position; }, setDrift: v => (drift = v), jump(p) { state.position = position = p; cut = 1; cutting = false; }, frame: 0 };
+  const world = { toys, get tier() { return tier; }, info: renderer.info, draw, need, places, get position() { return position; }, setDrift: v => (drift = v), jump(p) { state.position = position = p; cut = 1; cutting = false; }, frame: 0 };
   window.world3d = world;
 
   addEventListener('resize', () => { resize(); dirty = true; });

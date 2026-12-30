@@ -11,8 +11,8 @@ const names = links.map(a => $('span', a).textContent);
 const last = chapters.length - 1;
 const smooth = t => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
 
-// position: 0 to 7, whole numbers while a chapter is being read
-const state = { position: 0, chapter: -1, calm, paused: false };
+// position: 0 to 8, whole numbers while a chapter is being read
+const state = { position: 0, chapter: -1, calm, paused: false, go: i => goTo(i) };
 
 function readScroll() {
   const i = Math.max(0, chapters.findLastIndex(c => c.offsetTop <= scrollY + 2));
@@ -42,7 +42,7 @@ let touched = false; // the visitor has taken over, so the tour never starts by 
 let elapsed = 0;
 let idle = 0;
 function setTour(on) {
-  touring = on;
+  touring = state.touring = on;
   elapsed = 0;
   $('#play span').textContent = on ? 'Pause' : 'Play';
   $$('.panel [data-tour]').forEach(b => (b.textContent = on ? 'Pause tour' : 'Play tour'));
@@ -94,7 +94,7 @@ addEventListener('keydown', e => {
     ArrowLeft: () => step(-1), ArrowUp: () => step(-1), PageUp: () => step(-1),
     Home: () => goTo(0), End: () => goTo(last),
   };
-  const run = moves[e.key] || (/^[1-8]$/.test(e.key) && (() => goTo(e.key - 1)));
+  const run = moves[e.key] || (/^[1-9]$/.test(e.key) && (() => goTo(e.key - 1)));
   if (run) { e.preventDefault(); run(); }
 });
 

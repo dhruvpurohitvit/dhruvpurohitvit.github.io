@@ -45,8 +45,7 @@
    "id": "sovereign",
    "name": "Sovereign AI",
    "line": "A private AI assistant that runs on your own computer.",
-   "proof": "More than 2,000 automated tests passed on 29 December 2026.",
-   "part": "FastAPI backend, login, React interface, phone app, GPU queue and document upload. It started with my team for Smart India Hackathon 2026, and I kept building it.",
+   "part": "Started with my team for Smart India Hackathon 2026. I kept building it: backend, login, React interface, phone app, GPU queue and document upload.",
    "caption": "Your files and questions are not sent to an AI company.",
    "buttons": [
     [
@@ -59,9 +58,6 @@
     ]
    ],
    "details": [
-    "It answers from your documents and photos.",
-    "It writes, runs and corrects code inside an isolated Docker sandbox.",
-    "It works from the phone, and shares one GPU between people through a queue.",
     "Web search goes out to the internet only when you click it.",
     "First word in about 0.7 seconds at the median, on my laptop’s 8 GB graphics card (one run).",
     "30 of 30 tool calls right on its own test set."
@@ -91,15 +87,25 @@
     "Letter",
     "Invoice",
     "Plans"
-   ]
+   ],
+   "problem": "Most AI assistants need your private files on someone else’s server.",
+   "does": [
+    "Answers from your documents and photos.",
+    "Writes, runs and corrects code inside an isolated sandbox.",
+    "Works from the phone. People can share one GPU through a queue."
+   ],
+   "result": [
+    "2,000+",
+    "automated tests passed on 29 December 2026"
+   ],
+   "tools": "Python, FastAPI, React, LangGraph, ChromaDB, Ollama, Docker"
   },
   {
    "id": "bear",
    "name": "Bear",
    "line": "Type one line, and it becomes a comic that is written, drawn, voiced and filmed on your own computer.",
-   "proof": "Every panel moving here was made by Bear, from its own comic “The Song in the Piano”.",
    "part": "Solo project.",
-   "caption": "Real panels made by Bear. The moving ink and depth were added for this site.",
+   "caption": "Real panels made by Bear. Motion and depth were added here.",
    "buttons": [
     [
      "Code",
@@ -107,8 +113,9 @@
     ]
    ],
    "details": [
-    "Seven small AI workers share one task board.",
-    "If it crashes, the work continues from where it stopped."
+    "It makes a video with chapters, a scrolling comic strip and a book as PDF or EPUB.",
+    "It is free, needs no API key, and works offline after set-up.",
+    "Speed on a graphics card is not measured yet, so I don’t claim a number."
    ],
    "links": [],
    "media": [
@@ -279,13 +286,23 @@
       ]
      }
     ]
-   }
+   },
+   "problem": "A comic needs a writer, an artist, a voice and an editor. Most people with a story have none of them.",
+   "does": [
+    "Writes, draws, voices and films a colour comic from one line or a full plan.",
+    "Seven small AI workers share one task board.",
+    "If it crashes, the work continues from where it stopped."
+   ],
+   "result": [
+    "21 s",
+    "film and a full comic page, from a plan of seven sentences"
+   ],
+   "tools": "Python, FastAPI, SQLite, ONNX Runtime, OpenCV, FFmpeg"
   },
   {
    "id": "pii",
    "name": "PII detector",
    "line": "Finds names, phone numbers and IDs hiding in a spreadsheet, and locks them.",
-   "proof": "33 patterns, Microsoft Presidio and an AI model vote on every find. Checksums remove false alarms.",
    "part": "Built by me during my internship at ScikIQ.",
    "caption": "The person on the plate is invented.",
    "buttons": [
@@ -296,7 +313,7 @@
    ],
    "details": [
     "The AI model is GLiNER. It finds things described in words, such as a name or an address.",
-    "What it finds is locked with AES-256 encryption.",
+    "One password masks and unmasks. If a masked value was changed, unmasking refuses it.",
     "Accuracy is not measured on a labelled dataset yet, so I don’t claim a number."
    ],
    "links": [],
@@ -322,13 +339,23 @@
      "PAN",
      "ABCDE0000X"
     ]
-   ]
+   ],
+   "problem": "Personal data hides under vague names. A column called “col_7” can hold phone numbers.",
+   "does": [
+    "Reads the values, not just the headings.",
+    "33 patterns, Microsoft Presidio and an AI model vote on each column.",
+    "Checksums remove false alarms. AES-256 encryption locks what is found."
+   ],
+   "result": [
+    "33 patterns",
+    "and two language tools, with a score and a reason for every decision"
+   ],
+   "tools": "Python, Presidio, spaCy, GLiNER, PyTorch, Streamlit, Docker"
   },
   {
    "id": "stockcast",
    "name": "Stockcast",
    "line": "Turns messy sales files into a forecast and an order amount.",
-   "proof": "36% less error than repeating last year’s sales, on 148 Australian retail markets.",
    "part": "Solo project.",
    "caption": "Sample bars: stone is past sales, amber is the forecast.",
    "buttons": [
@@ -342,7 +369,9 @@
     ]
    ],
    "details": [
-    "Against a stronger comparison, the error is about 24% lower."
+    "Against a stronger comparison, the error is about 24% lower.",
+    "In a test with five file formats, all 1,008 monthly totals came out right.",
+    "It needs at least six full years of monthly history."
    ],
    "links": [],
    "media": [
@@ -360,15 +389,25 @@
      "alt": "Stockcast pipeline screen, from messy source files to a forecast",
      "caption": "The pipeline, step by step. The sales data is made up."
     }
-   ]
+   ],
+   "problem": "A distributor orders stock months ahead, from sales files that don’t match each other.",
+   "does": [
+    "Cleans and joins CSV, Excel, text, PDF and photo files.",
+    "Tests several forecasting models on your own past.",
+    "Tells you how much to order for each market."
+   ],
+   "result": [
+    "36% less error",
+    "than repeating last year’s sales, on 148 Australian retail markets"
+   ],
+   "tools": "Python, FastAPI, DuckDB, Pandas, LightGBM, statsmodels, Docker"
   },
   {
    "id": "nyc",
    "name": "NYC 311 pipeline",
    "line": "Loads New York City’s public complaints without losing or repeating a record.",
-   "proof": "562,256 records, no duplicates, 14 quality checks on every run.",
-   "part": "Solo project, with PySpark, Delta Lake and Databricks.",
-   "caption": "Repeated records drop out. The counter ends at the real figure.",
+   "part": "Solo project.",
+   "caption": "Repeats drop out. The counter ends at the real figure.",
    "count": 562256,
    "buttons": [
     [
@@ -376,7 +415,11 @@
      "https://github.com/dhruvpurohitvit/ETL-data-pipline"
     ]
    ],
-   "details": [],
+   "details": [
+    "The second run took 7 minutes and skipped 17,021 records it already had.",
+    "One run timed out halfway. The retry finished the load, and nothing was lost or counted twice.",
+    "130 tests run in about a second, without internet or Spark."
+   ],
    "links": [],
    "media": [
     {
@@ -403,7 +446,18 @@
     "Parking",
     "Plumbing",
     "Graffiti"
-   ]
+   ],
+   "problem": "New York publishes its 311 complaints, and about 200,000 rows change each day.",
+   "does": [
+    "Collects only what is new, and retries safely after a failure.",
+    "Sets bad records aside, each with the reason.",
+    "Answers ten questions, such as which agencies are slowest."
+   ],
+   "result": [
+    "562,256",
+    "records, no duplicates, 14 quality checks on every run"
+   ],
+   "tools": "PySpark, Delta Lake, Databricks, SQL"
   }
  ],
  "teamProject": {
@@ -422,6 +476,11 @@
     "Worked on an LLM pipeline that turns an insurance client’s support calls into sentiment, complaint and root-cause insights. Prepared data in Databricks, masked personal data, and checked the model’s structured output with Pydantic.",
     "Engineered features for a LightGBM demand forecast and compared it with ARIMA and ETS on unseen weeks.",
     "Built a tool that finds and encrypts personal data."
+   ],
+   "short": [
+    "Worked on an LLM pipeline that turns an insurance client’s support calls into insights.",
+    "Engineered features for a LightGBM demand forecast.",
+    "Built a tool that finds and encrypts personal data."
    ]
   },
   {
@@ -432,6 +491,10 @@
    "points": [
     "Built sales forecasting models with anomaly detection and presented the results.",
     "Automated data cleaning and ETL, and delivered Power BI dashboards that business teams used."
+   ],
+   "short": [
+    "Built sales forecasting models with anomaly detection.",
+    "Automated data cleaning, and delivered Power BI dashboards that business teams used."
    ]
   }
  ],
@@ -468,5 +531,42 @@
    "Data",
    "SQL, PySpark, Databricks, Delta Lake, Airflow, Pandas, scikit-learn, LightGBM, Power BI"
   ]
+ ],
+ "cards": [
+  {
+   "chapter": 6,
+   "lines": [
+    "ScikIQ",
+    "Data Science Intern",
+    "29 June to 29 October 2026",
+    "Gurgaon"
+   ]
+  },
+  {
+   "chapter": 6,
+   "lines": [
+    "Shree Pushkar",
+    "Data Analyst Intern",
+    "December 2024 to May 2025",
+    "Pune"
+   ]
+  },
+  {
+   "chapter": 7,
+   "lines": [
+    "Open source",
+    "Three fixes merged",
+    "in December 2026"
+   ]
+  },
+  {
+   "chapter": 7,
+   "lines": [
+    "VIT Pune",
+    "B.Tech Computer Science",
+    "(AI and ML), 2023 to 2027",
+    "CGPA 8.56/10"
+   ]
+  }
  ]
 }

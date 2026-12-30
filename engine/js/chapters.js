@@ -29,7 +29,7 @@ function canvasTexture(w, h, draw) {
   t.anisotropy = 8;
   return t;
 }
-const FONT = 'Host, "Helvetica Neue", Arial, sans-serif';
+const FONT = 'Instrument, "Helvetica Neue", Arial, sans-serif';
 const led = () => new THREE.MeshBasicMaterial({ color: 0x000000 });
 const AMBER = new THREE.Color(1, 0.36, 0.02);
 

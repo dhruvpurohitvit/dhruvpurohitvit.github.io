@@ -30,6 +30,10 @@ const LOOKS = {
   alu: { tex: 'brushed', color: [0.80, 0.80, 0.79], roughness: 1, metalness: 1, tile: 0.3, bump: 0.12, noMap: true },
   anodised: { tex: 'brushed', color: [0.40, 0.405, 0.41], roughness: 1.25, metalness: 0.6, tile: 0.6, bump: 0.12, noMap: true },
   copper: { tex: 'brushed', color: [0.85, 0.50, 0.32], roughness: 0.9, metalness: 1, tile: 0.3, bump: 0.1, noMap: true },
+  leather: { tex: 'leather', color: [0.30, 0.125, 0.05], roughness: 1, tile: 0.055, bump: 0.55, noMap: true },
+  cream: { color: [0.80, 0.745, 0.64], roughness: 0.4 },
+  black: { color: [0.022, 0.022, 0.024], roughness: 0.42 },
+  button: { color: [0.85, 0.20, 0.02], roughness: 0.3 },
   dark: { color: [0.02, 0.02, 0.022], roughness: 0.38 },
   accent: { color: [0.89, 0.36, 0.004], roughness: 0.4 },
 };
@@ -39,6 +43,7 @@ const linear = c => (Array.isArray(c) ? new THREE.Color().setRGB(...c, THREE.Lin
 export async function surface(name, over = {}) {
   const look = { ...LOOKS[name], ...over };
   const m = new THREE.MeshStandardMaterial({ color: linear(look.color), roughness: look.roughness, metalness: look.metalness || 0 });
+  if (look.map) m.map = look.map;
   if (look.tex) {
     const [map, normal, rough] = await Promise.all([
       look.noMap ? null : texture(`${TEX}${look.tex}.webp`, { color: true, repeat: look.tile }),
