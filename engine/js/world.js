@@ -52,7 +52,7 @@ const INSIDE = [
 const DAY = [
   { exposure: 0.70, sky: color(0.80, 0.89, 1).multiplyScalar(5), key: { from: B(1, -0.4, 0.74), color: color(1, 0.92, 0.8), power: 7 }, haze: [0.9, 0.93, 0.95], lift: [0.012, 0.012, 0.016], gain: [1, 1, 0.985] },
   { exposure: 1.0, sky: color(0.95, 0.74, 0.62).multiplyScalar(3), key: { from: B(1, -0.3, 0.27), color: color(1, 0.6, 0.3), power: 11 }, haze: [1, 0.74, 0.5], lift: [0.018, 0.012, 0.016], gain: [1, 0.985, 0.95] },
-  { exposure: 2.5, sky: color(0.16, 0.26, 0.52).multiplyScalar(0.42), key: { from: B(-0.9, 0.5, 1), color: color(1, 0.6, 0.3), power: 0.35 }, haze: [0.05, 0.08, 0.14], lift: [0.010, 0.013, 0.024], gain: [1, 0.99, 0.99] },
+  { exposure: 1.65, sky: color(0.13, 0.23, 0.52).multiplyScalar(0.34), key: { from: B(-0.9, -0.75, 1), color: color(1, 0.62, 0.34), power: 0.95 }, haze: [0.05, 0.08, 0.14], lift: [0.010, 0.013, 0.024], gain: [1, 0.99, 0.99] },
 ];
 
 const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
