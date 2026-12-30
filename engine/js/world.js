@@ -1,1 +1,533 @@
-export async function start() { document.body.classList.add('ready'); }
+// The 3D world: a room with the machine, and five rooms inside it. The page only passes in `state`.
+import * as THREE from 'three';
+import { GLTFLoader } from '../vendor/GLTFLoader.js';
+import { MeshoptDecoder } from '../vendor/meshopt_decoder.module.js';
+import { surface, texture, baked, bakedUniforms, Mirror, captureLight } from './surfaces.js';
+import { Lens } from './lens.js';
+import { CX, CZ, sovereign, bear, pii, stockcast, nyc } from './chapters.js';
+
+const query = new URLSearchParams(location.search);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const B = (x, y, z) => V(x, z, -y); // Blender has z up, three.js has y up
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const smooth = t => { t = clamp(t); return t * t * (3 - 2 * t); };
+const mix = (a, b, t) => a + (b - a) * t;
+const color = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.LinearSRGBColorSpace);
+
+// quality levels: 0 is for weak phones, 3 for a laptop with a graphics card
+const TIERS = [
+  { ratio: 0.8, samples: 0, blur: false, glow: false, mirror: 0, shadow: 512, dust: 0 },
+  { ratio: 1.15, samples: 0, blur: false, glow: true, mirror: 0, shadow: 1024, dust: 60 },
+  { ratio: 1.4, samples: 4, blur: true, glow: true, mirror: 384, shadow: 1024, dust: 120 },
+  { ratio: 1.75, samples: 4, blur: true, glow: true, mirror: 768, shadow: 2048, dust: 220 },
+];
+
+// ---- where the camera stands ----
+const MACHINE = B(0.34, 0.22, 0.9);
+const PORT = B(0.34, 0.06, 0.9135);
+const ROOM = {
+  intro: { at: B(-0.52, -1.62, 1.2), look: B(0.34, 0.24, 0.93), shift: [0.13, 0], rise: 0.17 },
+  door: { at: B(0.34, -0.012, 0.9135), look: B(0.34, 0.6, 0.9135), shift: [0, 0], rise: 0 },
+  read: { at: B(-0.1, -1.9, 1.22), look: B(0.2, 0.3, 0.98), shift: [0, 0], rise: 0 },
+  night: { at: B(-0.62, -1.38, 1.13), look: B(0.34, 0.24, 0.92), shift: [0.14, 0], rise: 0.19 },
+};
+const PITCH = 11.5; // distance between two rooms inside
+const STAND = V(-0.35, 2.3, 4.6);
+const LOOK = V(0.7, 1.72, CZ);
+
+// The day passes: morning in the first room, night in the last one.
+const INSIDE = [
+  { id: 'sovereign', make: sovereign, peak: 8, exposure: 0.62, haze: [0.95, 0.93, 0.88], hazeAmount: 0.010, key: { from: V(1, 0.85, 0.75), color: color(1, 0.93, 0.82), power: 5 }, look: V(0.72, 1.62, CZ), focus: 0,
+    lamps: [['skylight', [0.86, 0.93, 1], 42, [0, 6.2, -3.05], [9, 0.02, 0.9]], ['side', [0.86, 0.93, 1], 12, [5.4, 2.5, 0.5], [0.02, 5.2, 12]]], beams: { from: [[-3.2, -1.6], [-0.9, 0.5]], sun: [1, -0.62, 0.62], tint: [1, 0.93, 0.82], power: 0.055 }, gain: [1, 0.995, 0.98], lift: [0.012, 0.012, 0.016] },
+  { id: 'bear', make: bear, peak: 4, exposure: 0.95, haze: [0.3, 0.3, 0.3], hazeAmount: 0.004, key: { from: V(-0.5, 1, 1.1), color: color(1, 0.96, 0.9), power: 2.1 }, look: V(0.8, 1.95, CZ), focus: 0,
+    lamps: [['skylight', [1, 0.96, 0.9], 9, [0, 6.2, 1.0], [9, 0.02, 1.2]], ['screen', [1, 1, 1], 1.1, [1.35, 2.35, -4.39], [5.3, 3.7, 0.02]]], gain: [1, 1, 1], lift: [0.012, 0.012, 0.016] },
+  { id: 'pii', make: pii, peak: 6, exposure: 0.78, haze: [0.75, 0.77, 0.8], hazeAmount: 0.007, key: { from: V(-0.55, 1.1, 0.9), color: color(1, 0.98, 0.95), power: 2.6 }, look: V(0.85, 1.85, CZ), focus: -0.3,
+    lamps: [['skylight', [0.97, 0.98, 1], 34, [0, 6.2, 0.4], [9, 0.02, 1]]], gain: [0.99, 1, 1.01], lift: [0.012, 0.014, 0.018] },
+  { id: 'stockcast', make: stockcast, peak: 7, exposure: 0.62, haze: [1, 0.70, 0.45], hazeAmount: 0.012, key: { from: V(1, 0.5, 0.45), color: color(1, 0.66, 0.36), power: 6 }, look: V(0.8, 1.5, CZ - 0.4), focus: -0.5,
+    lamps: [['skylight', [1, 0.84, 0.7], 6, [0, 6.2, -3.05], [9, 0.02, 0.9]], ['side', [1, 0.74, 0.52], 3, [5.4, 2.5, 0.5], [0.02, 5.2, 12]]], beams: { from: [[-3.6, -3], [-2.45, -1.85], [-1.3, -0.7], [-0.15, 0.45], [1, 1.6]], sun: [1, -0.34, 0.42], tint: [1, 0.6, 0.3], power: 0.05 }, gain: [1.01, 0.99, 0.96], lift: [0.016, 0.012, 0.014] },
+  { id: 'nyc', make: nyc, peak: 2.2, exposure: 2.1, haze: [0.10, 0.14, 0.24], hazeAmount: 0.008, key: { from: V(-0.35, 1, 1.0), color: color(0.72, 0.82, 1), power: 1.5 }, look: V(0.85, 2.0, CZ), focus: 0.1,
+    lamps: [['skylight', [0.42, 0.58, 1], 9, [0, 6.2, -3.6], [9, 0.02, 0.6]], ['strip', [1, 0.5, 0.16], 20, [CX, 2.54, -1.05], [0.05, 0.012, 0.9]], ['floorstrip', [1, 0.5, 0.16], 6, [0, 0.05, -4.4], [8.6, 0.03, 0.02]]], gain: [1, 0.995, 1.0], lift: [0.010, 0.014, 0.026] },
+];
+// the room outside, at three times of the day
+const DAY = [
+  { exposure: 0.70, sky: color(0.80, 0.89, 1).multiplyScalar(5), key: { from: B(1, -0.4, 0.74), color: color(1, 0.92, 0.8), power: 7 }, haze: [0.9, 0.93, 0.95], lift: [0.012, 0.012, 0.016], gain: [1, 1, 0.985] },
+  { exposure: 1.0, sky: color(0.95, 0.74, 0.62).multiplyScalar(3), key: { from: B(1, -0.3, 0.27), color: color(1, 0.58, 0.27), power: 7 }, haze: [1, 0.74, 0.5], lift: [0.018, 0.012, 0.016], gain: [1, 0.985, 0.95] },
+  { exposure: 2.5, sky: color(0.16, 0.26, 0.52).multiplyScalar(0.42), key: { from: B(-0.9, 0.5, 1), color: color(1, 0.6, 0.3), power: 0.35 }, haze: [0.05, 0.08, 0.14], lift: [0.010, 0.013, 0.024], gain: [1, 0.99, 0.99] },
+];
+
+const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const model = async name => (await gltf.loadAsync(`engine/assets/${name}.glb`)).scene;
+const kind = m => (Array.isArray(m) ? m[0] : m).name.split(/[._]/)[0];
+
+async function dressBaked(scene, uniforms, maps, over = {}) {
+  const jobs = [];
+  scene.traverse(o => {
+    if (!o.isMesh) return;
+    o.receiveShadow = true;
+    jobs.push(surface(kind(o.material), over[kind(o.material)]).then(m => { o.material = baked(m, uniforms, maps); }));
+  });
+  await Promise.all(jobs);
+}
+
+export async function start(state) {
+  const canvas = document.getElementById('world');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', alpha: false });
+  renderer.setClearColor(0x050506, 1);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.NoToneMapping; // the lens does it
+  renderer.info.autoReset = false;
+  const profile = await (await fetch('content/profile.json')).json();
+  await document.fonts.load('600 40px Host');
+  await document.fonts.load('400 40px Host');
+
+  const phone = matchMedia('(pointer: coarse)').matches || innerWidth < 760;
+  let tier = query.has('tier') ? +query.get('tier') : phone ? 1 : 3;
+  const fixedTier = query.has('tier');
+  const lens = new Lens(renderer);
+  let mirror = null;
+  const camera = new THREE.PerspectiveCamera(32, 1, 0.02, 60);
+
+  // ================================================================ the room outside
+  const room = new THREE.Scene();
+  const roomLight = bakedUniforms();
+  roomLight.peaks.value.set(8, 5, 0.8);
+  roomLight.gloss.value = 0.9;
+  const roomMaps = { room: [], desk: [] };
+  for (const part of ['room', 'desk']) roomMaps[part].push(await texture(`engine/assets/${part}_day.webp`));
+  const [roomModel, machine, ao] = await Promise.all([model('room'), model('machine'), texture('engine/assets/machine_ao.webp')]);
+  // evening and night arrive later; until then the day map stands in for them
+  const dressRoom = () => Promise.all(roomModel.children.map(part => {
+    const day = roomMaps[part.name][0];
+    const [d, g, n] = [day, roomMaps[part.name][1] || day, roomMaps[part.name][2] || day];
+    return dressBaked(part, roomLight, [d, g, n]);
+  }));
+  await dressRoom();
+  room.add(roomModel);
+
+  const outside = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  outside.position.copy(B(2.4, 0.06, 1.7));
+  outside.rotation.y = -Math.PI / 2;
+  room.add(outside);
+
+  ao.channel = 1;
+  const segments = [];
+  const jobs = [];
+  const glow = new THREE.MeshBasicMaterial({ color: 0xff7a10 });
+  machine.traverse(o => {
+    if (/^seg\d/.test(o.name)) segments[+o.name[3]] = o;
+    if (!o.isMesh) return;
+    o.castShadow = true;
+    o.receiveShadow = true;
+    const k = kind(o.material);
+    if (o.name.startsWith('led') && k === 'accent' || o.name.startsWith('rod')) { o.material = glow; o.castShadow = false; return; }
+    if (k === 'smoke') {
+      o.material = new THREE.MeshPhysicalMaterial({ color: 0x0b0a0a, roughness: 0.06, transparent: true, opacity: 0.62, side: THREE.DoubleSide, depthWrite: false });
+      o.castShadow = false;
+      return;
+    }
+    if (o.name.startsWith('glass')) {
+      o.material = new THREE.MeshPhysicalMaterial({ color: 0x050506, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.02 });
+      return;
+    }
+    jobs.push(surface(k, k === 'travertine' ? { tile: 0.55 } : {}).then(m => { m.aoMap = ao; m.aoMapIntensity = 1; o.material = m; }));
+  });
+  await Promise.all(jobs);
+  const segmentHome = segments.map(o => o.position.x);
+  room.add(machine);
+
+  const roomKey = new THREE.DirectionalLight(0xffffff, 1);
+  roomKey.castShadow = true;
+  Object.assign(roomKey.shadow.camera, { left: -0.5, right: 0.5, top: 0.4, bottom: -0.4, near: 0.5, far: 5 });
+  roomKey.shadow.bias = -0.0004;
+  roomKey.shadow.normalBias = 0.002;
+  roomKey.shadow.radius = 3;
+  roomKey.target.position.copy(MACHINE);
+  room.add(roomKey, roomKey.target);
+
+  const haze = new THREE.Color();
+  let roomEnv = null, roomEnvTime = -1;
+  /** time: 0 morning, 1 golden hour, 2 night */
+  function setRoomTime(time, sway) {
+    const i = Math.min(1, Math.floor(time)), f = time - i, a = DAY[i], b = DAY[i + 1];
+    roomLight.mixA.value = clamp(time);
+    roomLight.mixB.value = clamp(time - 1);
+    outside.material.color.copy(a.sky).lerp(b.sky, f);
+    roomKey.color.copy(a.key.color).lerp(b.key.color, f);
+    roomKey.intensity = mix(a.key.power, b.key.power, f);
+    roomKey.position.copy(a.key.from).normalize().lerp(b.key.from.clone().normalize(), f).multiplyScalar(2.4).add(MACHINE);
+    roomKey.position.z += sway * 0.35;
+    if (!roomEnv || Math.abs(time - roomEnvTime) > 0.07) {
+      const old = roomEnv;
+      roomEnv = captureLight(renderer, room, B(0.2, -0.35, 1.12), roomLight, [machine]);
+      room.environment = roomEnv.texture;
+      roomEnvTime = time;
+      old?.dispose();
+    }
+    const u = lens.look;
+    u.exposure.value = Math.exp(mix(Math.log(a.exposure), Math.log(b.exposure), f));
+    u.haze.value.copy(haze.setRGB(...a.haze)).lerp(haze.setRGB(...b.haze), f);
+    u.hazeAmount.value = 0.012;
+    u.lift.value.fromArray(a.lift).lerp(V(...b.lift), f);
+    u.gain.value.fromArray(a.gain).lerp(V(...b.gain), f);
+    glow.color.setRGB(1, 0.36, 0.03).multiplyScalar(2.2 / u.exposure.value);
+  }
+
+  // ================================================================ the rooms inside
+  const inside = new THREE.Scene();
+  const key = new THREE.DirectionalLight(0xffffff, 1);
+  key.castShadow = true;
+  Object.assign(key.shadow.camera, { left: -4.2, right: 4.2, top: 4, bottom: -4, near: 1, far: 18 });
+  key.shadow.bias = -0.0005;
+  key.shadow.normalBias = 0.015;
+  key.shadow.radius = 4;
+  inside.add(key, key.target);
+  const places = INSIDE.map(() => null);
+  const loading = INSIDE.map(() => null);
+
+  function beam(spec) {
+    const g = new THREE.BufferGeometry(), pos = [], uv = [], index = [];
+    const dir = V(-spec.sun[0], -spec.sun[2], spec.sun[1]).normalize(); // direction in which the light travels
+    const LONG = 9, N = 7;
+    spec.from.forEach(([y0, y1]) => {
+      for (let i = 0; i < N; i++) {
+        const y = mix(y0, y1, (i + 0.5) / N), n = pos.length / 3;
+        for (const [z, l] of [[0, 0], [4.5, 0], [0, LONG], [4.5, LONG]]) {
+          pos.push(4.4 + dir.x * l, z + dir.y * l, -y + dir.z * l);
+          uv.push(z / 4.5, l / LONG);
+        }
+        index.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
+      }
+    });
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(index);
+    const m = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      uniforms: { tint: { value: color(...spec.tint).multiplyScalar(spec.power) }, time: { value: 0 } },
+      vertexShader: 'varying vec2 u; varying vec3 w; void main(){ u = uv; vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
+      fragmentShader: `varying vec2 u; varying vec3 w; uniform vec3 tint; uniform float time;
+        void main(){ float a = smoothstep(0., .22, u.x) * smoothstep(1., .75, u.x) * smoothstep(1., .25, u.y) * smoothstep(-.02, .5, w.y);
+          a *= .8 + .2 * sin(w.x * 1.7 + time * .25) * sin(w.y * 2.3 - time * .17 + w.z);
+          gl_FragColor = vec4(tint * a, 1.); }`,
+    });
+    const o = new THREE.Mesh(g, m);
+    o.renderOrder = 8;
+    return o;
+  }
+
+  async function loadPlace(i) {
+    const spec = INSIDE[i];
+    const uniforms = bakedUniforms();
+    uniforms.peaks.value.setScalar(spec.peak);
+    uniforms.shade.value = 0.62;
+    uniforms.gloss.value = 7 / spec.peak;
+    const [shell, map] = await Promise.all([model(`in_${spec.id === 'stockcast' ? 'stock' : spec.id}`), texture(`engine/assets/in_${spec.id === 'stockcast' ? 'stock' : spec.id}.webp`)]);
+    await dressBaked(shell, uniforms, [map], { travertine: { tile: 3.6, color: [1.12, 1.1, 1.06] } });
+    const root = new THREE.Group();
+    root.position.z = -PITCH * i;
+    root.add(shell);
+    const lamps = spec.lamps.map(([name, c, power, at, size]) => {
+      const o = new THREE.Mesh(new THREE.BoxGeometry(...size), new THREE.MeshBasicMaterial({ color: color(...c).multiplyScalar(power) }));
+      o.position.set(...at);
+      o.name = name;
+      root.add(o);
+      return o;
+    });
+    const beams = spec.beams ? beam(spec.beams) : null;
+    if (beams) root.add(beams);
+    const moving = new THREE.Group();
+    root.add(moving);
+    const project = profile.projects[i];
+    const mechanism = await spec.make(moving, { project, uniforms, tier });
+    mechanism.update(0, 0, { x: 0, y: 0 });
+    // light for the moving parts, taken from the finished room
+    inside.add(root);
+    const others = places.filter(Boolean).map(p => p.root);
+    others.forEach(o => (o.visible = false));
+    const env = captureLight(renderer, inside, V(CX - 0.3, 1.7, root.position.z + CZ + 1.6), uniforms, beams ? [moving, beams] : [moving]);
+    others.forEach(o => (o.visible = true));
+    root.traverse(o => { if (o.isMesh && o.material.isMeshStandardMaterial) { o.material.envMap = env.texture; o.material.needsUpdate = true; } });
+    const place = { root, moving, mechanism, uniforms, spec, beams, screen: lamps.find(l => l.name === 'screen'), clock: 0, look: spec.look };
+    renderer.setRenderTarget(null);
+    await renderer.compileAsync(root, camera, inside).catch(() => {});
+    root.visible = false;
+    places[i] = place;
+    return place;
+  }
+  const need = i => (loading[i] ||= loadPlace(i));
+
+  // dust in the light
+  const dustCount = 220;
+  const dustGeometry = new THREE.BufferGeometry();
+  dustGeometry.setAttribute('position', new THREE.Float32BufferAttribute(Array.from({ length: dustCount * 3 }, () => Math.random()), 3));
+  const dust = new THREE.Points(dustGeometry, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { time: { value: 0 }, tint: { value: new THREE.Color() }, size: { value: 1 } },
+    vertexShader: `uniform float time, size; varying float a;
+      void main(){ vec3 r = position; vec3 p = fract(r + vec3(.011, -.006, .007) * time * (.4 + r.zxy)) ; p = vec3(mix(-3.5, 4., p.x), mix(.3, 4.4, p.y), mix(-3.6, 3.6, p.z));
+        p += .06 * sin(time * .3 + r.yzx * 40.); vec4 v = modelViewMatrix * vec4(p, 1.); a = (.35 + .65 * r.x) * smoothstep(.6, 1.6, -v.z);
+        gl_Position = projectionMatrix * v; gl_PointSize = size * (.6 + r.y) / -v.z; }`,
+    fragmentShader: 'uniform vec3 tint; varying float a; void main(){ float d = length(gl_PointCoord - .5); gl_FragColor = vec4(tint * a * smoothstep(.5, .05, d), 1.); }',
+  }));
+  dust.frustumCulled = false;
+  dust.renderOrder = 9;
+  inside.add(dust);
+
+  // ================================================================ camera path
+  let W = 0, H = 0;
+  function resize() {
+    W = innerWidth;
+    H = innerHeight;
+    const q = TIERS[tier], ratio = Math.min(devicePixelRatio || 1, q.ratio);
+    renderer.setPixelRatio(1);
+    renderer.setSize(Math.round(W * ratio), Math.round(H * ratio), false);
+    lens.setSize(Math.round(W * ratio), Math.round(H * ratio), q);
+    if (mirror) mirror.target.dispose();
+    mirror = q.mirror ? new Mirror(q.mirror) : null;
+    for (const l of [key, roomKey]) if (l.shadow.mapSize.x !== q.shadow) { l.shadow.mapSize.setScalar(q.shadow); l.shadow.map?.dispose(); l.shadow.map = null; }
+    dustGeometry.setDrawRange(0, q.dust);
+    dust.material.uniforms.size.value = 11 * (H * ratio) / 900;
+    if (!mirror) [roomLight, ...places.filter(Boolean).map(p => p.uniforms)].forEach(u => (u.mirrorOn.value = 0));
+  }
+  const portrait = () => W < 760;
+
+  const at = V(), look = V(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), m4 = new THREE.Matrix4();
+  const facing = (q, from, to) => q.setFromRotationMatrix(m4.lookAt(from, to, THREE.Object3D.DEFAULT_UP));
+  const stand = i => V(STAND.x, STAND.y, STAND.z - PITCH * i);
+  const paths = INSIDE.map((_, i) => {
+    const s = stand(i), z = -PITCH * i, port = V(-2.5, 1.95, z - 4.75);
+    const pts = [s, V(-1.75, 2.15, z + 1.4), V(-2.35, 1.98, z - 2.6), port];
+    if (i < INSIDE.length - 1) pts.push(V(-2.3, 2.0, z - 6.0), stand(i + 1));
+    return new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+  });
+  const entry = new THREE.CatmullRomCurve3([V(-2.5, 1.95, 6.4), V(-2.0, 2.0, 5.6), stand(0)], false, 'centripetal');
+  const view = { shiftX: 0, shiftY: 0, fade: 1, inRoom: true, focus: 2, time: 0, open: 0 };
+
+  function setView(from, qFrom, to, qTo, f) {
+    camera.position.lerpVectors(from, to, f);
+    camera.quaternion.slerpQuaternions(qFrom, qTo, f);
+  }
+  function roomPose(a, b, f) {
+    setView(a.at, facing(q0, a.at, a.look), b.at, facing(q1, b.at, b.look), f);
+    if (portrait()) { // stand further back on a phone, except at the door
+      const far = mix(a === ROOM.door ? 0 : 1, b === ROOM.door ? 0 : 1, f);
+      camera.position.add(V(0, 0, 0.42 * far));
+    }
+    view.shiftX = mix(a.shift[0], b.shift[0], f);
+    view.shiftY = mix(a.rise, b.rise, f);
+    view.focus = camera.position.distanceTo(MACHINE) - 0.12;
+  }
+
+  let drift = 0;
+  function pose(p, time) {
+    const i = Math.min(6, Math.floor(p)), f = p - i;
+    view.fade = 1;
+    view.blur = 0;
+    view.open = 0;
+    const last = INSIDE.length; // chapters 1 to 5 are inside
+    if (p < 0.5 || p >= last + 0.5) {
+      view.inRoom = true;
+      if (p < 0.5) {
+        const g = f / 0.5;
+        roomPose(ROOM.intro, ROOM.door, smooth(g) * 0.35 + g * g * g * 0.65);
+        view.fade = 1 - smooth((g - 0.84) / 0.15);
+        view.open = smooth(g * 2.4) * (1 - smooth((g - 0.8) * 5));
+        view.time = drift;
+      } else if (p < last + 1) {
+        const g = 1 - (f - 0.5) / 0.5;
+        roomPose(ROOM.read, ROOM.door, smooth(g) * 0.35 + g * g * g * 0.65);
+        view.fade = 1 - smooth((g - 0.84) / 0.15);
+        view.time = 1.12;
+        view.blur = 1 - g;
+      } else {
+        const g = smooth(p - last - 1);
+        roomPose(ROOM.read, ROOM.night, g);
+        view.time = mix(1.12, 2, g);
+        view.blur = 1 - g;
+        view.open = 0.35 * g;
+      }
+      return;
+    }
+    view.inRoom = false;
+    const phone = portrait();
+    if (p < 1) {
+      const g = (f - 0.5) / 0.5, e = smooth(g);
+      entry.getPoint(e, at);
+      look.copy(INSIDE[0].look);
+      facing(q0, V(-2.5, 1.95, 6.4), V(-2.3, 1.95, 0));
+      facing(q1, stand(0), look);
+      camera.position.copy(at);
+      camera.quaternion.slerpQuaternions(q0, q1, e);
+      view.fade = smooth(g / 0.3);
+      view.k = 0; view.next = 0; view.mixNext = 0;
+    } else {
+      const k = i - 1, out = k === INSIDE.length - 1;
+      const g = out ? f / 0.5 : f, e = smooth(g);
+      paths[k].getPointAt(clamp(e, 0, 1), at);
+      camera.position.copy(at);
+      const a = INSIDE[k].look.clone(); a.z -= PITCH * k;
+      facing(q0, stand(k), a);
+      facing(q1, V(0, 1.98, 0), V(0, 1.95, -5)); // straight ahead through the port
+      camera.quaternion.slerpQuaternions(q0, q1, smooth(e / 0.42));
+      if (!out) {
+        const b = INSIDE[k + 1].look.clone(); b.z -= PITCH * (k + 1);
+        facing(q0, stand(k + 1), b);
+        camera.quaternion.slerp(q0, smooth((e - 0.66) / 0.34));
+      } else view.fade = 1 - smooth((g - 0.62) / 0.36);
+      view.k = k;
+      view.next = out ? k : k + 1;
+      view.mixNext = out ? 0 : smooth((e - 0.45) / 0.3);
+      // Bear moves the camera from panel to panel
+      const s = places[k]?.mechanism.shot;
+      if (s && s.close > 0) {
+        const c = s.close * (1 - smooth(g * 5));
+        const target = s.focus.clone(); target.z -= PITCH * k;
+        const eye = target.clone().add(V(-0.12, 0.06, phone ? 2.45 : 3.0));
+        facing(q1, eye, target);
+        camera.position.lerp(eye, c);
+        camera.quaternion.slerp(q1, c);
+      }
+    }
+    view.shiftX = 0.15;
+    view.shiftY = 0.19;
+    const c = INSIDE[view.mixNext > 0.5 ? view.next : view.k];
+    const centre = V(CX, 1.6, CZ + c.focus - PITCH * (view.mixNext > 0.5 ? view.next : view.k));
+    view.focus = Math.max(1.2, camera.position.distanceTo(centre) - 0.4);
+  }
+
+  // ================================================================ every frame
+  const pointer = { x: 0, y: 0 }, eased = { x: 0, y: 0 };
+  addEventListener('pointermove', e => { pointer.x = (e.clientX / innerWidth) * 2 - 1; pointer.y = (e.clientY / innerHeight) * 2 - 1; }, { passive: true });
+  let position = state.position, now = 0, frames = 0, spent = 0, good = 0;
+  const mixSpec = (a, b, t, get) => new THREE.Vector3(...get(a)).lerp(new THREE.Vector3(...get(b)), t);
+
+  function draw(dt) {
+    now += dt;
+    const e = state.calm ? 1 : 1 - Math.exp(-dt * 4.2);
+    position += (state.position - position) * e;
+    if (Math.abs(state.position - position) < 0.0004) position = state.position;
+    eased.x += (pointer.x - eased.x) * (1 - Math.exp(-dt * 3));
+    eased.y += (pointer.y - eased.y) * (1 - Math.exp(-dt * 3));
+    if (position < 0.4 && !state.calm) drift = 0.42 - 0.42 * Math.cos(now / 11); // the sun moves by itself
+    pose(position, now);
+
+    // a hand-held calm drift, never enough to disturb reading
+    if (!state.calm) {
+      const s = view.inRoom ? 0.012 * view.fade : 0.05;
+      camera.position.x += s * (Math.sin(now * 0.31) + eased.x * 0.9);
+      camera.position.y += s * (0.6 * Math.sin(now * 0.23 + 1) - eased.y * 0.5);
+    }
+    const aspect = W / H;
+    // keep about the same width of the scene in view, also on a tall phone
+    const base = view.inRoom ? 0.545 : 0.47;
+    const tan = Math.max(0.3, base / Math.max(aspect, 0.2) / (aspect < 1 ? 1.28 : 1));
+    camera.fov = 2 * Math.atan(tan) * 180 / Math.PI;
+    camera.near = view.inRoom ? 0.008 : 0.06;
+    camera.far = view.inRoom ? 14 : 46;
+    camera.aspect = aspect;
+    if (portrait()) camera.setViewOffset(W, H, 0, H * view.shiftY, W, H);
+    else camera.setViewOffset(W, H, -W * view.shiftX, H * 0.02, W, H);
+    camera.updateMatrixWorld();
+
+    const u = lens.look;
+    u.time.value = now;
+    u.fade.value = view.fade;
+    u.focus.value = view.focus;
+    const small = lens.height / 900;
+    u.maxBlur.value = mix(8, 15, view.blur || 0) * small;
+    u.aperture.value = (view.inRoom ? mix(15, 46, view.blur || 0) : 13) * small;
+
+    // mechanisms run while their chapter is open, and run backwards when the visitor leaves
+    places.forEach((p, i) => {
+      if (!p) return;
+      const here = Math.abs(position - (i + 1)) < 0.42;
+      if (state.calm) p.clock = 10.5;
+      else if (here) p.clock += dt;
+      else p.clock = Math.max(0, Math.min(p.clock, 7) - dt * 4);
+      p.root.visible = !view.inRoom && (i === view.k || i === view.next);
+      if (p.root.visible) {
+        p.mechanism.update(p.clock, dt, eased);
+        if (p.beams) p.beams.material.uniforms.time.value = now;
+        if (p.screen) p.screen.material.color.copy(p.mechanism.light).multiplyScalar(0.85);
+      }
+    });
+
+    let scene, uniforms, level;
+    if (view.inRoom) {
+      setRoomTime(view.time, eased.x);
+      segments.forEach((o, i) => { o.position.x = segmentHome[i] + (i - 2) * 0.022 * view.open; });
+      [scene, uniforms, level] = [room, roomLight, 0.76];
+    } else {
+      const a = INSIDE[view.k], b = INSIDE[view.next], t = view.mixNext, active = t > 0.5 ? view.next : view.k;
+      u.exposure.value = Math.exp(mix(Math.log(a.exposure), Math.log(b.exposure), t));
+      u.haze.value.setRGB(...mixSpec(a, b, t, s => s.haze).toArray());
+      u.hazeAmount.value = mix(a.hazeAmount, b.hazeAmount, t);
+      u.lift.value.copy(mixSpec(a, b, t, s => s.lift));
+      u.gain.value.copy(mixSpec(a, b, t, s => s.gain));
+      const c = INSIDE[active], z = -PITCH * active;
+      key.color.copy(c.key.color);
+      key.intensity = c.key.power;
+      key.target.position.set(CX, 1.3, z + CZ);
+      key.position.copy(c.key.from).normalize().multiplyScalar(8).add(key.target.position);
+      key.position.x += eased.x * 0.8;
+      dust.position.z = z;
+      dust.material.uniforms.time.value = now;
+      dust.material.uniforms.tint.value.copy(c.key.color).multiplyScalar(0.34 / u.exposure.value);
+      [scene, uniforms, level] = [inside, places[active]?.uniforms, 0];
+      if (!places[view.k]) { need(view.k); u.fade.value = 0; }
+      if (!places[view.next]) need(view.next);
+    }
+
+    renderer.info.reset();
+    if (mirror && uniforms) mirror.render(renderer, scene, camera, uniforms, level);
+    lens.render(scene, camera);
+  }
+
+  let before = 0;
+  function frame(ms) {
+    requestAnimationFrame(frame);
+    if (document.hidden || state.paused) { before = 0; return; }
+    const dt = before ? Math.min(0.05, (ms - before) / 1000) : 1 / 60;
+    const real = before ? ms - before : 0;
+    before = ms;
+    const still = state.calm && Math.abs(state.position - position) < 0.0004 && !dirty;
+    if (still) return;
+    dirty = false;
+    draw(dt);
+    if (fixedTier || !real || real > 400) return;
+    // measure 45 frames, then step down if they are slower than the target
+    frames++; spent += real;
+    if (frames === 45) {
+      const mean = spent / frames, target = phone ? 33.4 : 16.8;
+      if (mean > target * 1.22 && tier > 0) { tier--; resize(); }
+      world.frame = mean;
+      frames = spent = 0;
+    }
+  }
+  let dirty = true;
+  const world = { get tier() { return tier; }, info: renderer.info, draw, need, places, get position() { return position; }, setDrift: v => (drift = v), jump(p) { state.position = position = p; }, frame: 0 };
+  window.world3d = world;
+
+  addEventListener('resize', () => { resize(); dirty = true; });
+  addEventListener('scroll', () => (dirty = true), { passive: true });
+  canvas.addEventListener('webglcontextlost', () => location.replace('quick.html'));
+  resize();
+  renderer.setRenderTarget(null);
+  await renderer.compileAsync(room, camera).catch(() => {});
+  if (!query.has('still')) requestAnimationFrame(frame);
+  draw(1 / 60);
+  document.body.classList.add('ready');
+
+  // the rest arrives in the background, nearest chapter first
+  (async () => {
+    const first = clamp(Math.round(state.position) - 1, 0, 4);
+    await need(first);
+    for (const part of ['room', 'desk']) for (const n of ['gold', 'night']) roomMaps[part].push(await texture(`engine/assets/${part}_${n}.webp`));
+    await dressRoom();
+    roomEnvTime = -1;
+    for (const i of [0, 1, 2, 3, 4]) await need(i);
+    dirty = true;
+    world.complete = true;
+  })().catch(console.error);
+}
