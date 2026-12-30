@@ -46,14 +46,26 @@ export async function sovereign(root, { project, tier }) {
     }
   }
   const hits = Array.from({ length: 8 }, () => new THREE.Vector4());
+  const waves = Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 99));
   const glass = tier > 2
     ? new THREE.MeshPhysicalMaterial({ color: 0xe9e5dd, roughness: 0.02, transmission: 1, thickness: 0.09, ior: 1.46, attenuationColor: 0x8a8070, attenuationDistance: 0.9, specularIntensity: 1 })
     : new THREE.MeshPhysicalMaterial({ color: 0x3a3733, roughness: 0.05, transparent: true, opacity: 0.24, specularIntensity: 1, depthWrite: false });
   glass.onBeforeCompile = s => {
     s.uniforms.hits = { value: hits };
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 hits[8];')
+    s.uniforms.waves = { value: waves };
+    // where a sheet is stopped, light runs outwards through the glass
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 waves[8]; varying vec3 vAt;')
+      .replace('#include <opaque_fragment>', `
+        for (int i = 0; i < 8; i++) {
+          float d = distance(vAt, waves[i].xyz), T = waves[i].w;
+          float ring = exp(-pow((d - .22 - T * .75) * 20., 2.)) + .35 * exp(-pow((d - .10 - T * .5) * 26., 2.));
+          float w = ring * exp(-T * 2.3) * step(T, 3.);
+          outgoingLight += vec3(1., .93, .8) * w * 1.05; diffuseColor.a = min(1., diffuseColor.a + w * .5);
+        }
+        #include <opaque_fragment>`);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 hits[8]; varying vec3 vAt;')
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
-        vec3 bulge = vec3(0.);
+        vec3 bulge = vec3(0.); vAt = position;
         for (int i = 0; i < 8; i++) {
           vec3 d = position - hits[i].xyz; float e = hits[i].w * exp(-dot(d, d) * 5.5);
           bulge += normal * e; objectNormal += (d - normal * dot(d, normal)) * e * 9.;
@@ -105,6 +117,7 @@ export async function sovereign(root, { project, tier }) {
         s.free.setFromEuler(e.set(0.25 * sin(t * 0.4 + i), i * 0.9 + 0.35 * sin(t * 0.3 + i), 0.2 * sin(t * 0.37 + i * 3)));
         s.o.quaternion.slerpQuaternions(s.free, s.flat, ease(k * 1.25));
         hits[i].set(s.goal.x + (s.front ? 0 : 0.09), s.goal.y, s.goal.z + (s.front ? 0.09 : 0), since < 0 ? 0 : 0.17 * exp(-since * 1.9) * cos(since * 9.5));
+        waves[i].set(hits[i].x, hits[i].y, hits[i].z, since < 0 ? 99 : since);
       });
     },
   };
