@@ -210,6 +210,7 @@ def light_uv(objs, margin=.004):
 def quiet(a):
     """Removes bake noise but keeps the edges of sunlight. Black gaps between the islands stay out of it."""
     import cv2
+    import numpy as np
     a = np.ascontiguousarray(a)
     on = (a.max(axis=2) > 0).astype(np.float32)[..., None]
     a = np.where(on > 0, cv2.medianBlur(a, 5), a)
