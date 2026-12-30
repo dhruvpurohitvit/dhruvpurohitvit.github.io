@@ -247,7 +247,7 @@ export async function pii(root, { project }) {
 // ---------------------------------------------------------------- Stockcast
 export async function stockcast(root) {
   const stone = await surface('travertine', { tile: 1.1 });
-  const amber = await surface('alu', { color: [0.92, 0.34, 0.015], roughness: 0.95 });
+  const amber = await surface('alu', { color: [0.92, 0.25, 0.004], roughness: 0.95, metalness: 0.35 });
   const PAST = 18, ALL = 24;
   const g = round(0.158, 2.8, 0.44, 0.01, 3);
   // light map coordinates are not needed; surface coordinates in metres
