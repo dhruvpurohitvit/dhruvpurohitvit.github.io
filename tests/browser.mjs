@@ -23,7 +23,7 @@ const open = async (options = {}, args = gl, path = '?tier=0') => {
   return page;
 };
 const current = page => page.$eval('#bar a[aria-current]', a => +a.textContent.trim()[0]);
-const reach = (page, n) => page.waitForFunction(k => document.querySelector('#bar a[aria-current]').textContent.trim()[0] === String(k), n, { timeout: 8000 });
+const reach = (page, n) => page.waitForFunction(k => document.querySelector('#bar a[aria-current]').textContent.trim()[0] === String(k), n, { timeout: 20000 }); // without a graphics card the page stands still for up to 10 s while the 3D is prepared
 const touring = page => page.$eval('#play', b => b.textContent.includes('Pause'));
 
 const checks = {
