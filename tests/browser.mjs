@@ -109,6 +109,22 @@ const checks = {
     assert.deepEqual(p.errors, []);
     return p;
   },
+  async 'the names on the open lens: pointing at one waits, a click goes there'() {
+    const p = await open();
+    await p.waitForFunction(() => document.body.classList.contains('desk'), null, { timeout: 60000 });
+    await p.mouse.move(500, 630); await p.waitForFunction(() => world3d.lift < -0.8, null, { timeout: 15000 });
+    await p.$eval('#spot-lens', b => b.click());
+    await p.waitForFunction(() => { if (world3d.T < 0.56) return false; world3d.opening.dir = 0; return true; }, null, { timeout: 30000, polling: 30 }); // slow test machine: stop while the mouse travels
+    const middle = () => p.evaluate(() => { const r = document.querySelectorAll('#cells button')[3].getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+    await p.mouse.move(...await middle());
+    await p.waitForFunction(() => world3d.opening.hold === 3, null, { timeout: 5000 });
+    await p.evaluate(() => { world3d.opening.dir = 1; }); await p.waitForTimeout(2500);
+    assert(await p.evaluate(() => world3d.opening.on && world3d.opening.hold === 3 && world3d.T < 0.72), 'it did not wait');
+    await p.mouse.click(...await middle());
+    await reach(p, 5);
+    assert.deepEqual(p.errors, []);
+    return p;
+  },
   async 'up and down: the pointer, the hand and the buttons change the height of the view'() {
     const p = await open();
     await p.waitForFunction(() => document.body.classList.contains('desk'), null, { timeout: 60000 });

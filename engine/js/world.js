@@ -467,7 +467,7 @@ export async function start(state) {
   function play(dt) {
     if (opening.on && state.position > 0.001) opening.on = false; // a key or a button chose another way
     if (opening.on) {
-      const was = opening.t, slow = was > HOLD_AT && was < DIVE_AT ? (opening.hold >= 0 && opening.dir > 0 ? 0 : 0.5) : 1;
+      const was = opening.t, slow = was > HOLD_AT && was < DIVE_AT ? (opening.hold >= 0 && opening.dir > 0 ? 0 : 0.35) : 1;
       opening.t = clamp(was + opening.dir * dt * slow / OPEN_SECONDS);
       if (was < 0.15 && opening.t >= 0.15) { flashed = 1; trauma = 1; ringAge = 0; }
       if (opening.dir < 0 && opening.t === 0) { opening.on = false; trauma = 0.35; } // snaps shut with a click
@@ -643,6 +643,7 @@ export async function start(state) {
     const reach = -eased.y; // a hand near the edge goes further than one near the middle
     state.lift = lift = state.calm ? 0 : clamp(0.45 * reach + 0.55 * reach * reach * reach, -1, 1);
     play(real || dt);
+    if (position < 0.5) state.lift = lift *= 1 - smooth(T / 0.45); // the open lens stands still, so that its names can be clicked
     toys.now = daylight;
     toys.move(dt, now, view.near ?? 1);
     toys.orbit = orbit;
