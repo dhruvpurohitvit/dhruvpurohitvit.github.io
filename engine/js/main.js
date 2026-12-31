@@ -1,8 +1,8 @@
 // Page controls: chapters, tour, dialogs. The 3D world is loaded afterwards and only listens to `state`.
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-const TOUR_SECONDS = 9, INTRO_SECONDS = 17; // the tour scrolls through one chapter in this time
-const DIVE = 0.78, HOLD = 0.55; // the part of a chapter's scroll before the view leaves it
+const TOUR_SECONDS = 10, INTRO_SECONDS = 17; // the tour scrolls through one chapter in this time
+const DIVE = 0.78, HOLD = 0.5; // the part of a chapter's scroll before the view leaves it
 const IDLE_SECONDS = 5;
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -120,7 +120,22 @@ function readScroll() {
 function goTo(i) {
   target = Math.min(last, Math.max(0, i));
   selfScrollUntil = performance.now() + 2500;
-  scrollTo({ top: chapters[target].offsetTop, behavior: calm ? 'instant' : 'smooth' });
+  const top = chapters[target].offsetTop;
+  if (!calm && state.chapter > 0 && target > 0 && Math.abs(target - state.chapter) === 1) return fly(top, 2400); // one room on: a flight, not a jump
+  flight = 0;
+  scrollTo({ top, behavior: calm ? 'instant' : 'smooth' });
+}
+let flight = 0; // a new flight, or the visitor's hand, ends the one before
+function fly(top, ms) {
+  const mine = flight = performance.now(), from = scrollY;
+  const step = now => {
+    if (flight !== mine) return;
+    const t = Math.min(1, Math.max(0, (now - mine) / ms));
+    selfScrollUntil = performance.now() + 300;
+    scrollTo({ top: from + (top - from) * (t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) ** 2), behavior: 'instant' });
+    if (t < 1) requestAnimationFrame(step); else flight = 0;
+  };
+  requestAnimationFrame(step);
 }
 const step = d => goTo((performance.now() < selfScrollUntil ? target : state.chapter) + d);
 
@@ -139,6 +154,7 @@ function setTour(on) {
   if (on && state.chapter === last) goTo(0);
 }
 function takeOver() {
+  flight = 0;
   touched = true;
   if (touring) setTour(false);
 }
@@ -245,6 +261,7 @@ const wanted = chapters.findIndex(c => `#${c.id}` === location.hash);
 if (wanted > 0) goTo(wanted);
 readScroll();
 
+import('./sound.js').then(s => { state.sound = s.sound($('#sound')); document.addEventListener('click', e => { if (e.target.closest('button:not(#sound, #spot-shutter, #spot-dial, #spot-photos, #spot-lens), a')) state.sound.play('tick'); }); }).catch(console.error);
 import('./hud.js').then(h => (state.hud = h.hud($('#hud')))).catch(console.error);
 import('./world.js').then(w => w.start(state)).catch(err => {
   console.error(err);

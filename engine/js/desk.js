@@ -38,15 +38,15 @@ const card = ([title, ...lines]) => paint(840, 560, g => {
   g.fillStyle = '#f3efe7'; g.fillRect(0, 0, 840, 560);
   g.fillStyle = '#23201c'; g.font = `700 82px ${FONT}`; g.fillText(title, 64, 148, 712);
   g.fillStyle = '#c2610c'; g.fillRect(64, 184, 90, 6);
-  g.fillStyle = '#5a544c'; g.font = `500 48px ${FONT}`; lines.forEach((l, i) => g.fillText(l, 64, 276 + i * 72, 712));
+  g.fillStyle = '#26221d'; g.font = `500 48px ${FONT}`; lines.forEach((l, i) => g.fillText(l, 64, 276 + i * 72, 712));
 }, false);
 
 /** Looks for the photos and cards that lie on the desk, by material name. */
 export async function papers(profile) {
   const atlas = (await texture('content/media/photos.webp')).image;
   const looks = {};
-  profile.projects.forEach((p, i) => (looks[`print${i}`] = { glow: 0.06, color: 0xffffff, roughness: 0.32, map: photo(atlas, i, p.name, false) }));
-  profile.cards.forEach((c, i) => (looks[`card${i}`] = { glow: 0.06, color: 0xffffff, roughness: 0.9, map: card(c.lines) }));
+  profile.projects.forEach((p, i) => (looks[`print${i}`] = { glow: 0.04, color: 0xd6d1c8, roughness: 0.32, map: photo(atlas, i, p.name, false) }));
+  profile.cards.forEach((c, i) => (looks[`card${i}`] = { glow: 0.04, color: 0xc4beb3, roughness: 0.9, map: card(c.lines) }));
   return looks;
 }
 
@@ -97,6 +97,7 @@ export async function desk({ room, cam: body, profile, state, wake, lens }) {
   function show(i, source) {
     held = i;
     from = source;
+    if (source !== 'lens') state.sound?.play('paper');
     clock = 0;
     leaving = 0;
     front.map = front.emissiveMap = faces[i];
@@ -108,15 +109,17 @@ export async function desk({ room, cam: body, profile, state, wake, lens }) {
     $say.textContent = `Photo of ${names[i]}`;
     wake();
   }
-  const putBack = () => { if (held >= 0 && !leaving) { leaving = 1e-6; pose.p.copy(loose.position); pose.q.copy(loose.quaternion); wake(); } };
+  const putBack = () => { if (held >= 0 && !leaving) { state.sound?.play('paper'); leaving = 1e-6; pose.p.copy(loose.position); pose.q.copy(loose.quaternion); wake(); } };
   function shoot() {
     press = 0;
+    state.sound?.play('shutter');
     const i = next;
     next = (next + 1) % names.length;
     show(i, 'lens');
   }
   const setDial = () => {
     me.touched = true;
+    state.sound?.play('dial');
     me.time = ((me.time ?? 0) + 1) % 3;
     dialWant += 0.7;
     $say.textContent = ['Morning', 'Golden hour', 'Night'][me.time];
@@ -230,7 +233,9 @@ export async function desk({ room, cam: body, profile, state, wake, lens }) {
     }
     const k = state.calm ? 1 : 1 - Math.exp(-dt * (fingers.size ? 45 : 9)); // held: no lag
     const sway = me.touched || state.calm ? 0 : 0.07 * Math.sin(now * 0.55) * Math.max(0, 1 - me.orbit * 12); // shows that it can be turned
+    const notch = Math.round(me.yaw / 0.26);
     me.yaw += (want.yaw + sway - me.yaw) * k;
+    if (me.touched && notch !== Math.round(me.yaw / 0.26)) state.sound?.play('tick'); // the turntable clicks every 15 degrees
     me.pitch += (want.pitch - me.pitch) * k;
     me.zoom += (want.zoom - me.zoom) * k;
   };

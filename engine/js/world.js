@@ -6,6 +6,7 @@ import { surface, texture, baked, bakedUniforms, Mirror, captureLight } from './
 import { Lens } from './lens.js';
 import { desk, papers, screens, LENS, MOUNT } from './desk.js';
 import { dslr } from './dslr.js';
+import { barrel, route } from './barrel.js';
 import { CX, CZ, sovereign, bear, pii, stockcast, nyc } from './chapters.js';
 
 const query = new URLSearchParams(location.search);
@@ -37,9 +38,9 @@ const ROOM = {
 // the lens is pulled apart, and how far in front of the body the view looks.
 const WALK = [
   { t: 0, turn: -0.44, tilt: 1.44, far: 1.08, open: 0, ahead: 0.06, shift: 0.17, rise: 0.0 },
-  { t: 0.24, turn: -1.22, tilt: 0.86, far: 1.16, open: 0, ahead: 0.06, shift: 0.20, rise: 0.0 },
-  { t: 0.46, turn: -3.06, tilt: 1.50, far: 0.90, open: 0, ahead: -0.06, shift: -0.19, rise: 0.0 },
-  { t: 0.62, turn: -4.15, tilt: 0.40, far: 1.04, open: 0.15, ahead: 0.03, shift: 0.02, rise: 0.0 },
+  { t: 0.24, turn: -1.22, tilt: 0.42, far: 1.52, open: 0, ahead: 0.06, shift: 0.17, rise: 0.0 },
+  { t: 0.46, turn: -3.06, tilt: 1.60, far: 0.80, open: 0, ahead: -0.06, shift: -0.19, rise: 0.0 },
+  { t: 0.62, turn: -4.15, tilt: 0.26, far: 1.34, open: 0.15, ahead: 0.03, shift: 0.02, rise: 0.0 },
   { t: 0.82, turn: -4.98, tilt: 1.34, far: 1.22, open: 1, ahead: 0.25, shift: 0.13, rise: 0.0 },
   { t: 1, turn: -6.16, tilt: 1.47, far: 1.30, open: 1, ahead: 0.16, shift: 0.02, rise: 0.0 },
 ];
@@ -51,22 +52,23 @@ const OPEN_SECONDS = 2.6;
 const HALO = color(0.30, 0.17, 0.06), PAPER = color(0.945, 0.925, 0.89), INK = color(0.012, 0.022, 0.038); // the last two are screen values
 const CYAN = color(0.10, 0.72, 1), AMBER = color(1, 0.42, 0.10), RED = color(1, 0.05, 0.16);
 const WHITE = color(1, 0.96, 0.9);
-const PITCH = 11.5; // distance between two rooms inside
+const PITCH = 22; // distance between two rooms inside
+const LEVEL = [0, -8.5, 0.5, -8, 1]; // the height of each room: the way dives, climbs, dives and climbs
 const STAND = V(-0.35, 2.3, 4.6);
 const LOOK = V(0.7, 1.72, CZ);
 
 // The day passes: morning in the first room, night in the last one.
 const INSIDE = [
-  { id: 'sovereign', make: sovereign, wide: 0.54, rise: 0.29, peak: 8, exposure: 0.24, haze: [0.95, 0.93, 0.88], hazeAmount: 0.010, key: { from: V(1, 0.85, 0.75), color: color(1, 0.93, 0.82), power: 5 }, look: V(0.72, 1.62, CZ), focus: 0,
+  { id: 'sovereign', make: sovereign, wide: 0.54, rise: 0.29, peak: 8, exposure: 0.38, haze: [0.95, 0.93, 0.88], hazeAmount: 0.010, key: { from: V(1, 0.85, 0.75), color: color(1, 0.93, 0.82), power: 5 }, look: V(0.72, 1.62, CZ), focus: 0,
     lamps: [['skylight', [0.86, 0.93, 1], 42, [0, 6.2, -3.05], [9, 0.02, 0.9]], ['side', [0.86, 0.93, 1], 12, [5.4, 2.5, 0.5], [0.02, 5.2, 12]]], beams: { from: [[-3.2, -1.6], [-0.9, 0.5]], sun: [1, -0.62, 0.62], tint: [1, 0.93, 0.82], power: 0.055 }, gain: [1, 0.995, 0.98], lift: [0.012, 0.012, 0.016] },
-  { id: 'bear', make: bear, wide: 0.76, rise: 0.23, peak: 4, exposure: 0.85, haze: [0.3, 0.3, 0.3], hazeAmount: 0.004, key: { from: V(-0.5, 1, 1.1), color: color(1, 0.96, 0.9), power: 2.1 }, look: V(1.0, 1.95, CZ), focus: 0,
+  { id: 'bear', dim: 1, make: bear, wide: 0.76, rise: 0.23, peak: 4, exposure: 0.85, haze: [0.3, 0.3, 0.3], hazeAmount: 0.004, key: { from: V(-0.5, 1, 1.1), color: color(1, 0.96, 0.9), power: 2.1 }, look: V(1.0, 1.95, CZ), focus: 0,
     lamps: [['skylight', [1, 0.96, 0.9], 9, [0, 6.2, 1.0], [9, 0.02, 1.2]], ['screen', [1, 1, 1], 1.1, [1.35, 2.35, -4.39], [5.3, 3.7, 0.02]]], gain: [1, 1, 1], lift: [0.012, 0.012, 0.016] },
   { id: 'pii', cool: [0.72, 0.8, 0.95], make: pii, wide: 0.68, gloss: 26,
     surfaces: { anodised: { color: [0.40, 0.285, 0.18], metalness: 0.85, roughness: 0.95, tile: 0.8 }, graphite: { color: [0.05, 0.048, 0.046], roughness: 0.34 }, concrete: { color: [0.36, 0.33, 0.30] } }, peak: 6, exposure: 0.95, haze: [0.5, 0.42, 0.34], hazeAmount: 0.004, key: { from: V(-0.55, 1.1, 0.9), color: color(1, 0.88, 0.72), power: 4.2 }, look: V(0.85, 1.9, CZ), focus: -0.3,
     lamps: [['skylight', [0.97, 0.98, 1], 34, [0, 6.2, 0.4], [9, 0.02, 1]]], gain: [1.01, 1, 0.975], lift: [0.010, 0.010, 0.013] },
   { id: 'stockcast', cool: [0.72, 0.66, 0.85], make: stockcast, wide: 0.66, peak: 7, exposure: 0.33, haze: [0.95, 0.6, 0.35], hazeAmount: 0.006, key: { from: V(0.75, 0.55, 0.9), color: color(1, 0.72, 0.44), power: 5 }, look: V(0.8, 1.5, CZ - 0.4), focus: -0.5,
     lamps: [['skylight', [1, 0.84, 0.7], 6, [0, 6.2, -3.05], [9, 0.02, 0.9]], ['side', [1, 0.74, 0.52], 3, [5.4, 2.5, 0.5], [0.02, 5.2, 12]]], beams: { from: [[-3.6, -3], [-2.45, -1.85], [-1.3, -0.7], [-0.15, 0.45], [1, 1.6]], sun: [1, -0.34, 0.42], tint: [1, 0.6, 0.3], power: 0.028 }, gain: [1.01, 0.99, 0.96], lift: [0.016, 0.012, 0.014] },
-  { id: 'nyc', dim: 1, cool: [0.9, 0.95, 1], make: nyc, wide: 0.63, peak: 2.2, exposure: 2.1, haze: [0.10, 0.14, 0.24], hazeAmount: 0.008, key: { from: V(-0.35, 1, 1.0), color: color(0.72, 0.82, 1), power: 1.5 }, look: V(0.85, 2.3, CZ), focus: 0.1,
+  { id: 'nyc', dim: 1, neon: 1, cool: [0.9, 0.95, 1], make: nyc, wide: 0.63, peak: 2.2, exposure: 2.1, haze: [0.10, 0.14, 0.24], hazeAmount: 0.008, key: { from: V(-0.35, 1, 1.0), color: color(0.72, 0.82, 1), power: 1.5 }, look: V(0.85, 2.3, CZ), focus: 0.1,
     lamps: [['skylight', [0.42, 0.58, 1], 9, [0, 6.2, -3.6], [9, 0.02, 0.6]], ['strip', [1, 0.5, 0.16], 20, [CX, 2.54, -1.05], [0.05, 0.012, 0.9]], ['floorstrip', [1, 0.5, 0.16], 6, [0, 0.05, -4.4], [8.6, 0.03, 0.02]]], gain: [1, 0.995, 1.0], lift: [0.010, 0.014, 0.026] },
 ];
 // the room outside, at three times of the day
@@ -159,7 +161,7 @@ export async function start(state) {
   ];
   // softboxes that only the reflections see
   const boxes = [tube([1.5, 0.02, 0.35], B(0.3, 0.1, 2.5), color(0.75, 0.88, 1), 7), tube([0.03, 1.3, 0.35], B(-1.5, -0.7, 1.4), CYAN, 9), tube([0.03, 1.2, 0.3], B(1.75, -0.6, 1.4), AMBER, 8), tube([0.5, 0.7, 0.03], B(0.0, -2.4, 1.7), color(0.8, 0.9, 1), 1.2)];
-  boxes.forEach(o => (o.visible = false));
+  boxes.forEach(o => { o.visible = false; o.userData.tint = o.material.color.clone(); });
   const rims = [[CYAN, 11, B(-0.75, 0.75, 1.55)], [AMBER, 5, B(1.35, 0.55, 1.5)], [color(0.72, 0.86, 1), 2.3, B(-0.35, -0.95, 1.95)], [CYAN, 1.4, B(-0.9, -0.5, 1.0)]].map(([tint, power, at]) => {
     const l = new THREE.SpotLight(tint, power, 5, 0.75, 0.9, 2);
     l.position.copy(at);
@@ -200,7 +202,8 @@ export async function start(state) {
     roomKey.position.copy(a.key.from).normalize().lerp(b.key.from.clone().normalize(), f).multiplyScalar(2.4).add(MACHINE);
     roomKey.position.z += sway * 0.35;
     if (!roomEnv || Math.abs(time - roomEnvTime) > (tier < 2 ? 0.2 : 0.07)) {
-      const old = roomEnv;
+      const old = roomEnv, neon = smooth((time - 1.05) / 0.75);
+      boxes.forEach(o => { const c = o.userData.tint, l = (c.r + c.g + c.b) / 3; o.material.color.setRGB(l, l * 0.97, l * 0.93).lerp(c, neon); }); // by day the softboxes are white
       roomEnv = (boxes.forEach(o => (o.visible = true)), captureLight(renderer, room, B(0.3, -0.35, 1.12), roomLight, [machine]));
       boxes.forEach(o => (o.visible = false));
       room.environment = roomEnv.texture;
@@ -213,7 +216,7 @@ export async function start(state) {
     u.hazeAmount.value = 0.012;
     u.lift.value.fromArray(a.lift).lerp(V(...b.lift), f);
     u.gain.value.fromArray(a.gain).lerp(V(...b.gain), f);
-    const dark = smooth(time - 0.6); // the neon is for the evening
+    const dark = smooth((time - 1.05) / 0.75); // the neon is for the evening
     neons.forEach(o => { o.visible = dark > 0.01; o.material.color.copy(o.userData.tint ||= o.material.color.clone()).multiplyScalar(dark); });
     halo.material.color.copy(CYAN).multiplyScalar(5 * dark).add(HALO);
     cam.neon.forEach(o => (o.material.emissiveIntensity = 0.25 + 4.75 * dark));
@@ -242,6 +245,7 @@ export async function start(state) {
   const places = INSIDE.map(() => null);
   const loading = INSIDE.map(() => null);
 
+  const portOut = i => V(-2.5, 1.95 + LEVEL[i], -PITCH * i - 4.75), portIn = i => V(-2.5, 1.95 + LEVEL[i], -PITCH * i + 6.25);
   function beam(spec) {
     const g = new THREE.BufferGeometry(), pos = [], uv = [], index = [];
     const dir = V(-spec.sun[0], -spec.sun[2], spec.sun[1]).normalize(); // direction in which the light travels
@@ -261,10 +265,10 @@ export async function start(state) {
     g.setIndex(index);
     const m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-      uniforms: { tint: { value: color(...spec.tint).multiplyScalar(spec.power) }, time: { value: 0 } },
+      uniforms: { tint: { value: color(...spec.tint).multiplyScalar(spec.power) }, time: { value: 0 }, ground: { value: 0 } },
       vertexShader: 'varying vec2 u; varying vec3 w; void main(){ u = uv; vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
-      fragmentShader: `varying vec2 u; varying vec3 w; uniform vec3 tint; uniform float time;
-        void main(){ float a = smoothstep(0., .22, u.x) * smoothstep(1., .75, u.x) * smoothstep(1., .25, u.y) * smoothstep(-.02, .5, w.y);
+      fragmentShader: `varying vec2 u; varying vec3 w; uniform vec3 tint; uniform float time, ground;
+        void main(){ float a = smoothstep(0., .22, u.x) * smoothstep(1., .75, u.x) * smoothstep(1., .25, u.y) * smoothstep(-.02, .5, w.y - ground);
           a *= .8 + .2 * sin(w.x * 1.7 + time * .25) * sin(w.y * 2.3 - time * .17 + w.z);
           gl_FragColor = vec4(tint * a, 1.); }`,
     });
@@ -283,7 +287,7 @@ export async function start(state) {
     const [shell, map] = await Promise.all([model(`in_${spec.id === 'stockcast' ? 'stock' : spec.id}`), texture(`engine/assets/in_${spec.id === 'stockcast' ? 'stock' : spec.id}.webp`)]);
     await dressBaked(shell, uniforms, [map], { travertine: { tile: 3.6, color: [1.12, 1.1, 1.06] }, ...spec.surfaces });
     const root = new THREE.Group();
-    root.position.z = -PITCH * i;
+    root.position.set(0, LEVEL[i], -PITCH * i);
     root.add(shell);
     const lamps = spec.lamps.map(([name, c, power, at, size]) => {
       const o = new THREE.Mesh(new THREE.BoxGeometry(...size), new THREE.MeshBasicMaterial({ color: color(...c).multiplyScalar(power) }));
@@ -292,9 +296,9 @@ export async function start(state) {
       root.add(o);
       return o;
     });
-    if (spec.dim) for (const [size, at, tint, power] of [[[0.04, 3.4, 0.04], [-3.9, 2.3, -4.2], CYAN, 6], [[7.8, 0.035, 0.035], [0.2, 0.06, -4.25], CYAN, 4], [[0.04, 2.6, 0.04], [4.25, 2.5, -4.2], AMBER, 6]]) tube(size, V(...at), tint, power / spec.exposure, root);
+    if (spec.neon) for (const [size, at, tint, power] of [[[0.04, 3.4, 0.04], [-3.9, 2.3, -4.2], CYAN, 6], [[7.8, 0.035, 0.035], [0.2, 0.06, -4.25], CYAN, 4], [[0.04, 2.6, 0.04], [4.25, 2.5, -4.2], AMBER, 6]]) tube(size, V(...at), tint, power / spec.exposure, root);
     const beams = spec.beams ? beam(spec.beams) : null;
-    if (beams) root.add(beams);
+    if (beams) { root.add(beams); beams.material.uniforms.ground.value = LEVEL[i]; }
     const moving = new THREE.Group();
     root.add(moving);
     const project = profile.projects[i];
@@ -303,14 +307,22 @@ export async function start(state) {
     // light for the moving parts, taken from the finished room
     inside.add(root);
     const others = places.filter(Boolean).map(p => p.root);
+    others.push(...places.filter(p => p?.barrel).map(p => p.barrel.group));
     others.forEach(o => (o.visible = false));
-    const env = captureLight(renderer, inside, V(CX - 0.3, 1.7, root.position.z + CZ + 1.6), uniforms, beams ? [moving, beams] : [moving]);
+    const env = captureLight(renderer, inside, V(CX - 0.3, 1.7 + LEVEL[i], root.position.z + CZ + 1.6), uniforms, beams ? [moving, beams] : [moving]);
     others.forEach(o => (o.visible = true));
     root.traverse(o => { if (o.isMesh && o.material.isMeshStandardMaterial) { o.material.envMap = env.texture; o.material.needsUpdate = true; } });
     const place = { root, moving, mechanism, uniforms, spec, beams, screen: lamps.find(l => l.name === 'screen'), clock: 0, look: spec.look };
     renderer.setRenderTarget(lens.main); // programs differ between the screen and a buffer
     await renderer.compileAsync(root, camera, inside).catch(() => {});
     root.visible = false;
+    if (i < INSIDE.length - 1) { // the barrel that leads on from here
+      const b = place.barrel = await barrel(portOut(i), portIn(i + 1), WHITE, env.texture);
+      b.group.visible = false;
+      inside.add(b.group);
+      renderer.setRenderTarget(lens.main);
+      await renderer.compileAsync(b.group, camera, inside).catch(() => {});
+    }
     places[i] = place;
     return place;
   }
@@ -360,17 +372,21 @@ export async function start(state) {
   }
   const portrait = () => W < 760;
 
-  const at = V(), look = V(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), m4 = new THREE.Matrix4();
+  const at = V(), ahead = V(), look = V(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), m4 = new THREE.Matrix4();
   const facing = (q, from, to) => q.setFromRotationMatrix(m4.lookAt(from, to, THREE.Object3D.DEFAULT_UP));
-  const stand = i => V(STAND.x, STAND.y, STAND.z - PITCH * i);
+  const stand = i => V(STAND.x, STAND.y + LEVEL[i], STAND.z - PITCH * i);
   const paths = INSIDE.map((_, i) => {
-    const s = stand(i), z = -PITCH * i, port = V(-2.5, 1.95, z - 4.75);
-    const pts = [s, V(-1.75, 2.15, z + 1.4), V(-2.35, 1.98, z - 2.6), port];
-    if (i < INSIDE.length - 1) pts.push(V(-2.3, 2.0, z - 6.0), stand(i + 1));
-    return new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+    const s = stand(i), z = -PITCH * i, y = LEVEL[i], port = portOut(i), pts = [s, V(-1.75, 2.15 + y, z + 1.4), V(-2.35, 1.98 + y, z - 2.6), port];
+    const first = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+    if (i === INSIDE.length - 1) return first;
+    const bend = route(port, portIn(i + 1)), all = [...first.getPoints(14), ...bend.getPoints(26), portIn(i + 1)];
+    const way = new THREE.CatmullRomCurve3([...all, V(-1.6, 2.1 + LEVEL[i + 1], z - PITCH + 5.3), stand(i + 1)], false, 'centripetal');
+    way.arcLengthDivisions = 500;
+    way.tube = [first.getLength() / way.getLength(), (first.getLength() + bend.getLength() + 3.8) / way.getLength()]; // where the barrel begins and ends
+    return way;
   });
   const entry = new THREE.CatmullRomCurve3([V(-2.5, 1.95, 6.4), V(-2.0, 2.0, 5.6), stand(0)], false, 'centripetal');
-  const view = { shiftX: 0, shiftY: 0, fade: 1, inRoom: true, focus: 2, time: 0, open: 0, frost: 0 };
+  const view = { shiftX: 0, shiftY: 0, fade: 1, inRoom: true, focus: 2, time: 0, open: 0, frost: 0, tube: 0, deep: 0 };
 
   function setView(from, qFrom, to, qTo, f) {
     camera.position.lerpVectors(from, to, f);
@@ -412,7 +428,7 @@ export async function start(state) {
       hand = near * (1 - e);
     } else if (opening.on) hand = 0;
     pivot.copy(MOUNT).add(V(0, -0.012, stop.ahead));
-    const radius = stop.far * mix(1, toys.zoom, hand) * (portrait() ? 1.15 : 1) * (1 + 0.24 * lift * lift * near);
+    const radius = stop.far * mix(1, toys.zoom, hand) * (portrait() ? 0.98 : 1) * (1 + 0.24 * lift * lift * near);
     arm.setFromSpherical(spin.set(1, clamp(stop.tilt - toys.pitch * hand - (lift > 0 ? 0.78 : 0.30) * lift * near, 0.2, 1.64), stop.turn + yaw * hand));
     let reach = radius;
     for (const [axis, side] of [['x', 0], ['x', 1], ['z', 0], ['z', 1]]) {
@@ -475,8 +491,9 @@ export async function start(state) {
     if (opening.on) {
       const was = opening.t, slow = was > HOLD_AT && was < DIVE_AT ? (opening.hold >= 0 && opening.dir > 0 ? 0 : 0.35) : 1;
       opening.t = clamp(was + opening.dir * dt * slow / OPEN_SECONDS);
-      if (was < 0.15 && opening.t >= 0.15) { flashed = 1; trauma = 1; ringAge = 0; }
-      if (opening.dir < 0 && opening.t === 0) { opening.on = false; trauma = 0.35; } // snaps shut with a click
+      if (was < 0.15 && opening.t >= 0.15) { flashed = 1; trauma = 1; ringAge = 0; state.sound?.play('shutter'); }
+      if (opening.dir > 0 && was < 0.19 && opening.t >= 0.19) state.sound?.play('open');
+      if (opening.dir < 0 && opening.t === 0) { opening.on = false; trauma = 0.35; state.sound?.play('snap'); } // snaps shut with a click
       if (opening.t >= 1) { opening.on = false; position = 0.5001; state.arrive(opening.to); }
     }
     flashed *= Math.exp(-dt * 9);
@@ -491,6 +508,7 @@ export async function start(state) {
   const goAt = V(), goTurn = new THREE.Quaternion();
   function pose(p, time) {
     view.close = 0;
+    view.tube = view.deep = 0;
     if (opening.on && T > DIVE_AT) p = (T - DIVE_AT) / (1 - DIVE_AT) * 0.4999;
     const i = Math.min(8, Math.floor(p)), f = p - i;
     view.frost = p > 0 && p < 1 ? (p < 0.5 ? smooth((p - 0.36) / 0.13) : 1 - smooth((p - 0.51) / 0.17)) : 0;
@@ -560,33 +578,42 @@ export async function start(state) {
       const g = out ? f / 0.5 : f, e = smooth(g);
       paths[k].getPointAt(clamp(e, 0, 1), at);
       camera.position.copy(at);
-      const a = INSIDE[k].look.clone(); a.z -= PITCH * k;
+      const a = INSIDE[k].look.clone(); a.z -= PITCH * k; a.y += LEVEL[k];
       facing(q0, stand(k), a);
-      facing(q1, V(0, 1.98, 0), V(0, 1.95, -5)); // straight ahead through the port
-      camera.quaternion.slerpQuaternions(q0, q1, smooth(e / 0.42));
+      if (out) facing(q1, V(0, 1.98, 0), V(0, 1.95, -5)); // straight ahead through the port
+      else {
+        paths[k].getPointAt(clamp(e + 0.07), ahead); // the eye leads the body into the bend
+        if (e > 0.93) ahead.add(V(0, 0, -(e - 0.93) * 60));
+        facing(q1, at, ahead);
+        const [t0, t1] = paths[k].tube;
+        view.deep = clamp((e - t0) / (t1 - t0));
+        view.tube = Math.sin(Math.PI * view.deep);
+      }
+      camera.quaternion.slerpQuaternions(q0, q1, smooth(e / (out ? 0.42 : 0.26)));
       if (!out) {
-        const b = INSIDE[k + 1].look.clone(); b.z -= PITCH * (k + 1);
+        const b = INSIDE[k + 1].look.clone(); b.z -= PITCH * (k + 1); b.y += LEVEL[k + 1];
         facing(q0, stand(k + 1), b);
-        camera.quaternion.slerp(q0, smooth((e - 0.66) / 0.34));
+        camera.quaternion.slerp(q0, smooth((e - 0.84) / 0.16));
+        if (!state.calm) camera.rotateZ((k % 2 ? 1 : -1) * 0.34 * Math.sin(2 * Math.PI * view.deep) * view.tube); // it banks like a plane
       } else view.fade = 1 - smooth((g - 0.62) / 0.36);
       view.k = k;
       view.next = out ? k : k + 1;
-      view.mixNext = out ? 0 : smooth((e - 0.45) / 0.3);
-      view.wide = mix(INSIDE[k].wide, INSIDE[view.next].wide, view.mixNext);
+      view.mixNext = out ? 0 : smooth((view.deep - 0.3) / 0.4);
+      view.wide = mix(INSIDE[k].wide, INSIDE[view.next].wide, view.mixNext) + 0.30 * view.tube;
       // scrolling walks an arc round the mechanism, before the way leads on
       const bend = smooth(arc) * (1 - smooth(e * 3)) * (phone ? 0.5 : 1);
       if (bend > 0) {
-        const c0 = V(CX, 1.6, CZ - PITCH * k), before = camera.position.clone();
+        const c0 = V(CX, 1.6 + LEVEL[k], CZ - PITCH * k), before = camera.position.clone();
         arm.copy(camera.position).sub(c0).applyAxisAngle(V(0, 1, 0), (k % 2 ? 0.52 : -0.44) * bend).multiplyScalar(1 - 0.10 * bend);
         camera.position.copy(c0).add(arm);
-        camera.position.y += (k % 2 ? -0.95 : 1.25) * bend; // one room is climbed, the next one is walked low
+        camera.position.y += (k % 2 ? -1.15 : 1.6) * bend; // one room is climbed, the next one is walked low
         facing(q0, before, a); facing(q1, camera.position, V(mix(a.x, CX, 0.6), a.y, a.z));
         camera.quaternion.premultiply(q0.invert().premultiply(q1));
       }
       // the hand climbs or sinks round the mechanism, on the same kind of bowl as at the desk
       const n = e < 0.5 ? k : k + 1, room3 = (1 - smooth(Math.min(e, 1 - e) * 4.5)) * (out && e > 0.5 ? 0 : 1) * (1 - (places[k]?.mechanism.shot?.close || 0));
       if (Math.abs(lift) * room3 > 0.001) {
-        const l = lift * room3, c0 = V(CX, 1.6, CZ - PITCH * n), before = camera.position.clone();
+        const l = lift * room3, c0 = V(CX, 1.6 + LEVEL[n], CZ - PITCH * n), before = camera.position.clone();
         arm.copy(before).sub(c0);
         const flat = Math.hypot(arm.x, arm.z), a1 = clamp(Math.atan2(arm.y, flat) + l * (l > 0 ? 0.50 : 0.34), -0.28, 0.72), r = arm.length();
         arm.set(arm.x / flat * Math.cos(a1), Math.sin(a1), arm.z / flat * Math.cos(a1)).multiplyScalar(r);
@@ -599,7 +626,7 @@ export async function start(state) {
       if (s && s.close > 0) {
         const c = s.close * (1 - smooth(g * 5));
         view.close = c;
-        const target = s.focus.clone(); target.z -= PITCH * k;
+        const target = s.focus.clone(); target.z -= PITCH * k; target.y += LEVEL[k];
         const eye = target.clone().add(V(-0.12, 0.06, phone ? 2.45 : 3.7));
         facing(q1, eye, target);
         view.wide = mix(view.wide, 0.5, c);
@@ -612,11 +639,14 @@ export async function start(state) {
     if (view.close) view.shiftX += 0.13 * view.close;
     view.shiftY = mix(INSIDE[view.k].rise || 0.19, INSIDE[view.next].rise || 0.19, view.mixNext);
     const c = INSIDE[view.mixNext > 0.5 ? view.next : view.k];
-    const centre = V(CX, 1.6, CZ + c.focus - PITCH * (view.mixNext > 0.5 ? view.next : view.k));
-    view.focus = Math.max(1.2, camera.position.distanceTo(centre) - 0.4);
+    const n1 = view.mixNext > 0.5 ? view.next : view.k, centre = V(CX, 1.6 + LEVEL[n1], CZ + c.focus - PITCH * n1);
+    view.focus = mix(Math.max(1.2, camera.position.distanceTo(centre) - 0.4), 5, smooth(view.tube * 3));
+    view.shiftX *= 1 - smooth(view.tube * 1.4); view.shiftY *= 1 - smooth(view.tube * 1.4);
   }
 
   // ================================================================ every frame
+  const wasAt = V();
+  let speed = 0, lastGate = -1;
   const pointer = { x: 0, y: 0 }, eased = { x: 0, y: 0 };
   addEventListener('pointermove', e => { pointer.x = (e.clientX / innerWidth) * 2 - 1; pointer.y = (e.clientY / innerHeight) * 2 - 1; }, { passive: true });
   let screen = -1, cutting = false, cut = 1, steady = 0, lastWanted = -1;
@@ -698,7 +728,8 @@ export async function start(state) {
       if (state.calm) p.clock = 10.5;
       else if (here) p.clock += dt;
       else p.clock = Math.max(0, Math.min(p.clock, 7) - dt * 4);
-      p.root.visible = !view.inRoom && (i === view.k || i === view.next);
+      p.root.visible = !view.inRoom && (i === view.k && view.deep < 0.9 || i === view.next && view.deep > 0.12 || i === view.k && view.k === view.next);
+      if (p.barrel) { const b = p.barrel; b.group.visible = !view.inRoom && i === view.k && view.k !== view.next; if (b.group.visible) b.update(view.deep, p.spec.exposure, u.exposure.value, mix(0.13, 0.03, night)); }
       if (p.root.visible) {
         p.mechanism.update(p.clock, dt, eased);
         if (p.beams) p.beams.material.uniforms.time.value = now;
@@ -732,16 +763,16 @@ export async function start(state) {
       const c = INSIDE[active], z = -PITCH * active;
       key.color.copy(c.key.color);
       key.intensity = c.key.power;
-      key.target.position.set(CX, 1.3, z + CZ);
+      key.target.position.set(CX, 1.3 + LEVEL[active], z + CZ);
       key.position.copy(c.key.from).normalize().multiplyScalar(8).add(key.target.position);
       key.position.x += eased.x * 0.8;
-      insideRims.forEach(l => { l.position.copy(l.userData.at); l.position.z += z; l.intensity = (c.dim ? 26 : 5) / c.exposure; l.color.copy(c.dim ? l.userData.tint : WHITE); });
+      insideRims.forEach(l => { l.position.copy(l.userData.at); l.position.z += z; l.position.y += LEVEL[active]; l.intensity = (c.neon ? 26 : 5) / c.exposure; l.color.copy(c.neon ? l.userData.tint : WHITE); });
       night = mix(a.dim || 0, b.dim || 0, smooth((t - 0.3) / 0.4));
       u.neon.value = mix(0.2, 1, night);
-      dust.position.z = z;
+      dust.position.set(0, LEVEL[active], z);
       dust.material.uniforms.time.value = now;
       dust.material.uniforms.tint.value.copy(c.key.color).multiplyScalar(0.34 / u.exposure.value);
-      [scene, uniforms, level] = [inside, places[active]?.uniforms, 0];
+      [scene, uniforms, level] = [inside, places[active]?.uniforms, LEVEL[active]];
       if (!places[view.k]) { need(view.k); u.fade.value = 0; }
       if (!places[view.next]) need(view.next);
     }
@@ -749,6 +780,14 @@ export async function start(state) {
     u.lit.value = 1 - night;
     u.veil.value.copy(PAPER).lerp(INK, night);
     if (dim !== night > 0.5) document.body.classList.toggle('dim', dim = night > 0.5); // light words on a dark scene, dark words on a light one
+    u.words.value = 1 - 0.9 * smooth(view.tube * 1.5);
+    const flown = Math.min(1, camera.position.distanceTo(wasAt) / Math.max(dt, 0.004) / 16);
+    wasAt.copy(camera.position);
+    speed += ((view.inRoom && !opening.on ? flown * 2 : flown) * (far ? 0 : 1) - speed) * (1 - Math.exp(-dt * 6));
+    state.sound?.air(clamp(speed));
+    const gate = view.inRoom ? -1 : [0.05, 0.31, 0.57].findLastIndex(g => view.deep > g);
+    if (gate > lastGate && view.deep > 0 && view.deep < 1) state.sound?.play('gate');
+    lastGate = gate;
     u.low.value = portrait() ? 1 : 0;
     u.side.value = clamp(0.5 - view.shiftX * 3.2);
     label();

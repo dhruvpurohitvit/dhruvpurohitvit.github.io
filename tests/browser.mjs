@@ -150,6 +150,41 @@ const checks = {
     assert.deepEqual(p.errors, []);
     return p;
   },
+  async 'the camera is seen before the 3D is ready'() {
+    const p = await open({}, gl, '?still&tier=0');
+    const [seen, ready] = await p.evaluate(() => { const u = getComputedStyle(document.querySelector('#still')).backgroundImage.match(/"(.*)"/)[1]; const i = new Image(); i.src = u; return i.decode().then(() => [i.naturalWidth > 600, document.body.classList.contains('ready')]); });
+    assert(seen && !ready);
+    assert((await p.textContent('#intro .story')).startsWith('I build AI'), 'the first line must stand there at once');
+    return p;
+  },
+  async 'the way between two rooms dives and climbs, and the gates are open when the view is there'() {
+    const p = await open({}, gl, '?still&tier=0');
+    await p.waitForFunction(() => window.world3d?.complete, null, { timeout: 90000 });
+    const heights = await p.evaluate(() => [1, 1.5, 2, 2.5, 3, 4, 5].map(k => { world3d.set(k, 1); world3d.draw(0.001); return world3d.camera.position.y; }));
+    assert(heights[0] - heights[2] > 7 && heights[4] - heights[2] > 7 && heights[4] - heights[5] > 7 && heights[6] - heights[5] > 7, heights.join(' '));
+    assert(heights[1] < heights[0] - 1 && heights[1] > heights[2] + 1, 'half way it is between the two');
+    const jump = await p.evaluate(() => { let most = 0, was = null; for (let k = 1; k <= 5; k += 0.01) { world3d.set(k, 1); world3d.draw(0.0001); const c = world3d.camera.position.clone(); if (was) most = Math.max(most, c.distanceTo(was)); was = c; } return most; });
+    assert(jump < 1.2, `the view jumps by ${jump} m`);
+    assert.deepEqual(p.errors, []);
+    return p;
+  },
+  async 'sound is off, a click turns it on, and it is remembered'() {
+    const p = await open();
+    await p.waitForFunction(() => document.body.classList.contains('desk'), null, { timeout: 60000 });
+    assert.equal(await p.getAttribute('#sound', 'aria-pressed'), 'false');
+    await p.$eval('#spot-dial', b => b.click()); // must stay silent
+    await p.click('#sound');
+    assert.equal(await p.getAttribute('#sound', 'aria-pressed'), 'true');
+    await p.$eval('#spot-shutter', b => b.click());
+    await p.keyboard.press('Shift');
+    assert.equal(await p.evaluate(() => localStorage.getItem('sound')), 'on');
+    await p.reload(); await p.waitForSelector('#sound:not([hidden])');
+    assert.equal(await p.getAttribute('#sound', 'aria-pressed'), 'false'); // the browser needs one key or click first
+    await p.keyboard.press('Shift');
+    await p.waitForFunction(() => document.querySelector('#sound').getAttribute('aria-pressed') === 'true', null, { timeout: 5000 });
+    assert.deepEqual(p.errors, []);
+    return p;
+  },
   async 'the resume downloads'() {
     const p = await open();
     const [d] = await Promise.all([p.waitForEvent('download'), p.click('header a[download]')]);

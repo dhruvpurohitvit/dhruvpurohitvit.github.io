@@ -4,11 +4,11 @@
 @font-face{font-family:Saira;src:url(../fonts/saira-semi-condensed-latin-600-normal.woff2) format("woff2");font-weight:600;font-display:swap}
 @font-face{font-family:Saira;src:url(../fonts/saira-semi-condensed-latin-700-normal.woff2) format("woff2");font-weight:700;font-display:swap}
 @property --ink{syntax:"<color>";inherits:true;initial-value:#1d1b18}
-@property --soft{syntax:"<color>";inherits:true;initial-value:#55504a}
+@property --soft{syntax:"<color>";inherits:true;initial-value:#443f39}
 @property --paper{syntax:"<color>";inherits:true;initial-value:#f1ece3}
 @property --accent{syntax:"<color>";inherits:true;initial-value:#9a4300}
 /* Daylight is the normal look. Where the scene itself is dark, world.js puts .dim on the body. */
-:root,body{--ink:#1d1b18;--soft:#55504a;--paper:#f1ece3;--accent:#9a4300}
+:root,body{--ink:#1d1b18;--soft:#443f39;--paper:#f1ece3;--accent:#9a4300}
 .dim{--ink:#f4f1ec;--soft:#cdd3d8;--paper:#0a0d12;--accent:#ffb74d}
 :root{color-scheme:light;--key:#ffb02e;--key-ink:#221503;
 --solid:color-mix(in srgb,var(--paper) 88%,#0000);--hair:color-mix(in srgb,var(--ink) 22%,#0000);--line:color-mix(in srgb,var(--ink) 15%,#0000);
@@ -48,7 +48,7 @@ header nav{display:flex}header nav a+a::before{content:"";position:absolute;left
 header a::after{content:"";position:absolute;left:17px;right:17px;bottom:9px;height:1.5px;background:var(--accent);transform:scaleX(0);transform-origin:left;transition:transform .3s var(--out)}
 header a:hover::after{transform:none}
 
-.chapter{height:190svh}.chapter:last-child{height:100svh}
+.chapter{height:230svh}.chapter:last-child{height:100svh}
 #intro{height:460svh;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .stage{position:sticky;top:0;height:100svh;display:flex;align-items:center;padding:72px var(--edge) calc(var(--bar) + 28px);pointer-events:none}
 .panel{--c:22px;position:relative;pointer-events:auto;width:min(430px,100%);max-height:100%;overflow:auto;scrollbar-width:thin;padding:20px 26px 18px;user-select:text;-webkit-user-select:text}
@@ -276,3 +276,6 @@ h1,h2{font-weight:600;letter-spacing:-.04em}.beat p{font-weight:600;letter-spaci
 #cells button::before{background:linear-gradient(var(--paper),#0000)}
 dialog::backdrop{background:#1d1b1880}img,video{background:#ddd6ca}
 #bar{background:linear-gradient(#0000,color-mix(in srgb,var(--paper) 72%,#0000) 45%,color-mix(in srgb,var(--paper) 90%,#0000))}
+#sound{pointer-events:auto;display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 0 0 17px;border:0;background:none;font:600 15.5px/1 var(--tech);letter-spacing:.02em}#sound[hidden]{display:none}
+#sound .wave,#sound[aria-pressed=true] .mute{display:none}#sound[aria-pressed=true] .wave{display:inline}#sound[aria-pressed=true]{color:var(--accent)}
+@media(max-width:760px){#sound{padding:0 10px;justify-content:center}#sound span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}

@@ -10,20 +10,15 @@ let shared = null;
 async function parts() {
   const [normal, rough] = await Promise.all(['n', 'r'].map(k => texture(`engine/assets/tex/brushed_${k}.webp`, { repeat: 0.25 })));
   const metal = (color, roughness) => new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.82, normalMap: normal, roughnessMap: rough, normalScale: new THREE.Vector2(0.25, 0.25), side: THREE.DoubleSide });
-  // one blade: a curved leaf that hangs on the rim and swings inwards
-  const leaf = new THREE.Shape();
-  leaf.moveTo(0.1, 0.12);
-  leaf.quadraticCurveTo(-0.9, 0.62, -1.95, 0.30);
-  leaf.quadraticCurveTo(-1.15, -0.10, -0.95, -0.62);
-  leaf.quadraticCurveTo(-0.35, -0.50, 0.1, 0.12);
   // the ring is turned metal with a step in it, so that it catches the light twice
   const profile = [[R - 0.03, -0.15], [R - 0.12, -0.13], [R - 0.13, -0.05], [R - 0.07, -0.03], [R - 0.07, 0.03], [R - 0.13, 0.05], [R - 0.12, 0.13], [R - 0.03, 0.15]].map(p => new THREE.Vector2(...p));
   return {
     ring: new THREE.LatheGeometry(profile, 72).rotateX(Math.PI / 2),
     line: new THREE.TorusGeometry(R - 0.075, 0.011, 6, 96),
-    blade: new THREE.ShapeGeometry(leaf, 14),
+    blade: new THREE.BoxGeometry(1.5, 2.6, 0.008).translate(0.75, 0, 0), // its outer part is hidden behind the wall of the barrel
+    edge: new THREE.BoxGeometry(0.012, 2.6, 0.014),
     glass: new THREE.SphereGeometry(3.2, 48, 8, 0, Math.PI * 2, 0, Math.asin((R - 0.12) / 3.2)).rotateX(Math.PI / 2).translate(0, 0, -3.2),
-    silver: metal(0xd9d5cd, 0.62), wall: metal(0x8f8a82, 0.85), dark: metal(0x4a4743, 0.6),
+    silver: metal(0xd9d5cd, 0.62), wall: metal(0xb5afa5, 0.85), dark: metal(0x77716a, 0.7),
     metal,
   };
 }
@@ -42,7 +37,7 @@ export async function barrel(from, to, tint, env) {
   curve.add(bend);
   curve.add(new THREE.LineCurve3(bend.v3.clone(), to.clone()));
   const group = new THREE.Group(), length = curve.getLength(), count = Math.round(length / 0.62);
-  const own = Object.fromEntries(['silver', 'wall', 'dark'].map(k => { const m = shared[k].clone(); m.envMap = env; m.envMapIntensity = k === 'wall' ? 0.75 : 1.1; return [k, m]; }));
+  const own = Object.fromEntries(['silver', 'wall', 'dark'].map(k => { const m = shared[k].clone(); m.envMap = env; m.emissive.copy(tint); m.envMapIntensity = k === 'wall' ? 0.75 : 1.1; return [k, m]; }));
   const light = new THREE.MeshBasicMaterial({ color: tint });
 
   const smoothLine = new THREE.CatmullRomCurve3(Array.from({ length: 61 }, (_, i) => curve.getPointAt(i / 60)));
@@ -67,12 +62,13 @@ export async function barrel(from, to, tint, env) {
   const gates = GATES.map((t, k) => {
     const gate = stand(new THREE.Group(), t);
     const blades = Array.from({ length: BLADES }, (_, i) => {
-      const arm = new THREE.Group(), leaf = new THREE.Mesh(shared.blade, own.dark);
+      const arm = new THREE.Group(), leaf = new THREE.Group();
+      leaf.add(new THREE.Mesh(shared.blade, own.dark), new THREE.Mesh(shared.edge, own.silver));
+      leaf.rotation.x = 0.022; // every blade lies over the next one, all the way round
       arm.rotation.z = (i / BLADES) * Math.PI * 2;
-      leaf.position.set(R - 0.10, 0, i * 0.004);
       arm.add(leaf);
       gate.add(arm);
-      return leaf;
+      return [arm, leaf, arm.rotation.z];
     });
     const lens = new THREE.Mesh(shared.glass, glass);
     lens.position.z = 0.35;
@@ -85,11 +81,16 @@ export async function barrel(from, to, tint, env) {
 
   return {
     group, line: smoothLine,
-    /** t: where the camera is, 0 at the first port and 1 at the second. The gates open just before it arrives. */
-    update(t) {
+    /** t: where the camera is, 0 at the first port and 1 at the second. The gates open just before it arrives.
+     *  The exposure changes on the way, so the light in here follows it. */
+    update(t, first, exposure, glow) {
+      own.silver.envMapIntensity = 1.9 * first / exposure;
+      own.dark.envMapIntensity = own.wall.envMapIntensity = 1.5 * first / exposure;
+      own.silver.emissiveIntensity = own.wall.emissiveIntensity = own.dark.emissiveIntensity = glow / exposure; // light that bounces between the walls
+      light.color.copy(tint).multiplyScalar(1.9 / exposure);
       for (const g of gates) {
         const open = smooth(1 - (g.t - t - 0.05) / 0.2);
-        g.blades.forEach(b => (b.rotation.z = -1.42 * open));
+        for (const [arm, leaf, home] of g.blades) { leaf.position.x = 0.26 + (R - 0.26) * open; arm.rotation.z = home + 0.9 * open; } // turns while it opens
       }
     },
   };

@@ -60,14 +60,14 @@ const index = `${head(site.title, '', 'site')}<script type="application/ld+json"
 <script type="importmap">{"imports":{"three":"./engine/vendor/three.module.min.js"}}</script>
 <script>document.documentElement.classList.add('js')</script>
 ${[['wide', '(min-width:760px) and (min-aspect-ratio:187/100)'], ['desk', '(min-width:760px) and (max-aspect-ratio:187/100)'], ['phone', '(max-width:759px)']].map(([n, when]) => `<link rel="preload" href="engine/assets/still_${n}.webp" as="image" media="${when}" fetchpriority="high">`).join('\n')}
-${['vendor/three.module.min.js', 'vendor/GLTFLoader.js', 'js/world.js', 'js/dslr.js', 'js/desk.js', 'js/chapters.js', 'js/lens.js', 'js/surfaces.js'].map(f => `<link rel="modulepreload" href="engine/${f}">`).join('\n')}
+${['vendor/three.module.min.js', 'vendor/GLTFLoader.js', 'js/world.js', 'js/barrel.js', 'js/dslr.js', 'js/desk.js', 'js/chapters.js', 'js/lens.js', 'js/surfaces.js'].map(f => `<link rel="modulepreload" href="engine/${f}">`).join('\n')}
 </head>
 <body>
 <div id="still" aria-hidden="true"></div>
 <canvas id="world" aria-hidden="true"></canvas>
 <header>
   <a class="name" href="#intro">${esc(me.name)}</a>
-  <nav aria-label="Main"><a href="quick.html">Quick view</a>${resume('Resume')}<a href="#contact">Contact</a></nav>
+  <nav aria-label="Main"><a href="quick.html">Quick view</a>${resume('Resume')}<a href="#contact">Contact</a><button id="sound" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.500V5.500L7.500 9.500z"/><path class="wave" d="M15.500 9a4.500 4.500 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/><path class="mute" d="m16 9.500 5 5M21 9.500l-5 5"/></svg><span>Sound</span></button></nav>
 </header>
 <main>
 ${chapter(0, `<h1 id="h-intro">${esc(me.name)}</h1><p class="story">${esc(me.pitch)}</p><p class="status">${esc(me.status)}</p><ul class="glance"><li><a href="#sovereign"><strong>${projects.length + 1}</strong> projects, open code</a></li><li><a href="#experience"><strong>${P.experience.length}</strong> data internships</a></li><li><a href="#skills"><strong>${P.openSource.items.length}</strong> open-source fixes</a></li></ul><p class="buttons">${resume('Resume (PDF)', 'button main')}<a class="button" href="quick.html">Quick view</a></p>`, beats)}
