@@ -27,29 +27,26 @@ function paint(w, h, draw, flipY) {
   return t;
 }
 const photo = (image, i, name, flipY) => paint(560, 672, g => {
-  g.fillStyle = '#0b1017'; g.fillRect(0, 0, 560, 672);
+  g.fillStyle = '#f3efe7'; g.fillRect(0, 0, 560, 672);
   const s = image.height;
   g.drawImage(image, s * i, 0, s, s, 36, 36, 488, 488);
-  g.fillStyle = '#5fe3ff'; g.fillRect(36, 566, 34, 5);
-  g.fillStyle = '#eef4f8'; g.textBaseline = 'middle';
+  g.fillStyle = '#23201c'; g.textBaseline = 'middle';
   g.font = `600 52px ${FONT}`; g.fillText(name, 36, 612, 410);
-  g.textAlign = 'right'; g.fillStyle = '#ffb347'; g.fillText(`0${i + 1}`, 524, 612);
+  g.textAlign = 'right'; g.fillStyle = '#a34a06'; g.fillText(`0${i + 1}`, 524, 612);
 }, flipY);
 const card = ([title, ...lines]) => paint(840, 560, g => {
-  g.fillStyle = '#0b1017'; g.fillRect(0, 0, 840, 560);
-  g.strokeStyle = '#5fe3ff'; g.lineWidth = 4;
-  for (const [x, y, a, b] of [[28, 28, 1, 1], [812, 28, -1, 1], [28, 532, 1, -1], [812, 532, -1, -1]]) { g.beginPath(); g.moveTo(x + 54 * a, y); g.lineTo(x, y); g.lineTo(x, y + 54 * b); g.stroke(); }
-  g.fillStyle = '#eef4f8'; g.font = `700 82px ${FONT}`; g.fillText(title, 64, 148, 712);
-  g.fillStyle = '#ffb347'; g.fillRect(64, 184, 90, 6);
-  g.fillStyle = '#c9d6df'; g.font = `500 48px ${FONT}`; lines.forEach((l, i) => g.fillText(l, 64, 276 + i * 72, 712));
+  g.fillStyle = '#f3efe7'; g.fillRect(0, 0, 840, 560);
+  g.fillStyle = '#23201c'; g.font = `700 82px ${FONT}`; g.fillText(title, 64, 148, 712);
+  g.fillStyle = '#c2610c'; g.fillRect(64, 184, 90, 6);
+  g.fillStyle = '#5a544c'; g.font = `500 48px ${FONT}`; lines.forEach((l, i) => g.fillText(l, 64, 276 + i * 72, 712));
 }, false);
 
 /** Looks for the photos and cards that lie on the desk, by material name. */
 export async function papers(profile) {
   const atlas = (await texture('content/media/photos.webp')).image;
   const looks = {};
-  profile.projects.forEach((p, i) => (looks[`print${i}`] = { glow: 0.5, color: 0xffffff, roughness: 0.32, map: photo(atlas, i, p.name, false) }));
-  profile.cards.forEach((c, i) => (looks[`card${i}`] = { glow: 0.5, color: 0xffffff, roughness: 0.9, map: card(c.lines) }));
+  profile.projects.forEach((p, i) => (looks[`print${i}`] = { glow: 0.06, color: 0xffffff, roughness: 0.32, map: photo(atlas, i, p.name, false) }));
+  profile.cards.forEach((c, i) => (looks[`card${i}`] = { glow: 0.06, color: 0xffffff, roughness: 0.9, map: card(c.lines) }));
   return looks;
 }
 
@@ -63,7 +60,7 @@ export async function screens(profile) {
     fade.addColorStop(0, '#05080c00'); fade.addColorStop(1, '#05080cf2');
     g.fillStyle = fade; g.fillRect(0, 380, 960, 260);
     g.fillStyle = '#eef4f8'; g.font = `600 66px ${FONT}`; g.fillText(p.name, 44, 560, 700);
-    g.fillStyle = '#5fe3ff'; g.font = `500 34px ${FONT}`; g.fillText('PLAYBACK', 44, 606);
+    g.fillStyle = '#c9d2d8'; g.font = `500 34px ${FONT}`; g.fillText('PLAYBACK', 44, 606);
     g.textAlign = 'right'; g.fillStyle = '#ffb347'; g.fillText(`${i + 1} / ${profile.projects.length}`, 916, 606);
   }, true));
 }
@@ -120,7 +117,7 @@ export async function desk({ room, cam: body, profile, state, wake, lens }) {
   }
   const setDial = () => {
     me.touched = true;
-    me.time = ((me.time ?? 2) + 1) % 3;
+    me.time = ((me.time ?? 0) + 1) % 3;
     dialWant += 0.7;
     $say.textContent = ['Morning', 'Golden hour', 'Night'][me.time];
     wake();

@@ -73,10 +73,11 @@ export function baked(material, shared, maps) {
   m.lightMap = maps[0];
   m.lightMap.channel = 1;
   const states = maps.length;
+  m.userData.maps = { map1: { value: maps[1] || null }, map2: { value: maps[2] || null } }; // can be filled in later without a new program
   m.defines = { ...m.defines, STATES: states };
   m.customProgramCacheKey = () => `baked${states}`;
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, shared, { map1: { value: maps[1] || null }, map2: { value: maps[2] || null } });
+    Object.assign(s.uniforms, shared, m.userData.maps);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWorld;\nvarying vec4 vMirror;\nuniform mat4 mirrorMatrix;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWorld = (modelMatrix * vec4(transformed, 1.)).xyz;\nvMirror = mirrorMatrix * vec4(vWorld, 1.);');

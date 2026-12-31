@@ -36,7 +36,7 @@ const head = (title, page, css) => `<!doctype html>
 <meta property="og:url" content="${site.url}${page}">
 <meta property="og:image" content="${site.url}content/media/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="${css === 'site' ? '#070b12' : '#17181a'}">
+<meta name="theme-color" content="${css === 'site' ? '#ece6dc' : '#f1ebde'}">
 <link rel="preload" href="engine/fonts/instrument-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>${css === 'site' ? '\n<link rel="preload" href="engine/fonts/saira-semi-condensed-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>' : ''}
 <link rel="stylesheet" href="engine/css/${css}.css">
 `;
@@ -59,15 +59,18 @@ const details = (id, title, body) => `<dialog id="d-${id}" aria-labelledby="t-${
 const index = `${head(site.title, '', 'site')}<script type="application/ld+json">${person}</script>
 <script type="importmap">{"imports":{"three":"./engine/vendor/three.module.min.js"}}</script>
 <script>document.documentElement.classList.add('js')</script>
+${[['wide', '(min-width:760px) and (min-aspect-ratio:187/100)'], ['desk', '(min-width:760px) and (max-aspect-ratio:187/100)'], ['phone', '(max-width:759px)']].map(([n, when]) => `<link rel="preload" href="engine/assets/still_${n}.webp" as="image" media="${when}" fetchpriority="high">`).join('\n')}
+${['vendor/three.module.min.js', 'vendor/GLTFLoader.js', 'js/world.js', 'js/dslr.js', 'js/desk.js', 'js/chapters.js', 'js/lens.js', 'js/surfaces.js'].map(f => `<link rel="modulepreload" href="engine/${f}">`).join('\n')}
 </head>
 <body>
+<div id="still" aria-hidden="true"></div>
 <canvas id="world" aria-hidden="true"></canvas>
 <header>
   <a class="name" href="#intro">${esc(me.name)}</a>
   <nav aria-label="Main"><a href="quick.html">Quick view</a>${resume('Resume')}<a href="#contact">Contact</a></nav>
 </header>
 <main>
-${chapter(0, `<h1 id="h-intro">${esc(me.name)}</h1><p class="story">${esc(me.pitch)}</p><p class="status">${esc(me.status)}</p><ul class="glance"><li><a href="#sovereign"><strong>${projects.length + 1}</strong> projects, open code</a></li><li><a href="#experience"><strong>${P.experience.length}</strong> data internships</a></li><li><a href="#skills"><strong>${P.openSource.items.length}</strong> open-source fixes</a></li></ul><p class="buttons"><button class="main" data-tour>Play tour</button>${resume('Resume (PDF)', 'button')}<a class="button rest" href="quick.html">Quick view</a></p>`, beats)}
+${chapter(0, `<h1 id="h-intro">${esc(me.name)}</h1><p class="story">${esc(me.pitch)}</p><p class="status">${esc(me.status)}</p><ul class="glance"><li><a href="#sovereign"><strong>${projects.length + 1}</strong> projects, open code</a></li><li><a href="#experience"><strong>${P.experience.length}</strong> data internships</a></li><li><a href="#skills"><strong>${P.openSource.items.length}</strong> open-source fixes</a></li></ul><p class="buttons">${resume('Resume (PDF)', 'button main')}<a class="button" href="quick.html">Quick view</a></p>`, beats)}
 ${projects.map((p, i) => chapter(i + 1, `<h2 id="h-${p.id}">${esc(p.name)}</h2><p class="story">${esc(p.problem)}</p><p class="line">${esc(p.line)}</p>${stat(p.result)}<p class="buttons">${p.buttons.map((b, k) => link(b, k ? 'button' : 'button main')).join('')}<button data-open="d-${p.id}">Full details</button></p><p class="caption">${esc(p.caption)}</p>`)).join('\n')}
 ${chapter(6, `<h2 id="h-experience">Internships</h2>${P.experience.map(j => `<div class="job"><h3>${esc(j.role)}<span>, ${esc(j.org)}</span></h3><p class="when">${esc(j.when)}, ${esc(j.place)}</p><div class="does">${list(j.short.slice(0, 2))}</div></div>`).join('')}<p class="buttons"><button class="main" data-open="d-experience">Full details</button>${resume('Resume (PDF)', 'button')}</p>`)}
 ${chapter(7, `<h2 id="h-skills">Skills and open source</h2>${stat([String(P.openSource.items.length), 'open-source fixes merged in December 2026'])}<ul class="fixes">${P.openSource.items.map(([, what, url]) => `<li>${link([what, url])}</li>`).join('')}</ul><dl class="kit">${P.skills.map(([k, v]) => row(k, esc(v.split(', ').slice(0, 7).join(', ')))).join('')}</dl><p class="buttons"><button class="main" data-open="d-skills">Full details</button>${resume('Resume (PDF)', 'button')}</p>`)}

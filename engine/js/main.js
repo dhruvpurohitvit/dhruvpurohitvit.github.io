@@ -24,7 +24,7 @@ const world3d = () => window.world3d;
 // ---- words in space ----
 const panels = chapters.map(c => $('.panel', c));
 const beatsAt = [null, [0.11, 0.34], [0.35, 0.58], [0.73, 1.0]];
-const writers = $$('.story, .beat p').map(el => {
+const writers = $$('.chapter:not(#intro) .story, .beat p').map(el => {
   const text = el.textContent, seen = document.createElement('span'), rest = document.createElement('span'), caret = document.createElement('i');
   caret.className = 'caret'; rest.className = 'rest-of';
   if (!calm) el.replaceChildren(seen, caret, rest); // the unwritten part keeps its room, so nothing jumps
@@ -55,7 +55,7 @@ function place(position, arc, orbit, step) {
     const lift = state.lift || 0, sky = i % 2 ? -1 : 1; // words come up from below, the next ones down from above
     const y = sky * ((1 - smooth(come)) ** 2 * 380 - go * go * 420) + (i ? sky * (0.5 - walk) * 46 : 0) + lift * 34;
     const far = (1 - smooth(come)) * -900 + go * go * 620 + (walk - 0.5) * 70;
-    const turn = side * (narrow ? 0.35 : 1) * (-15 + 9 * walk + (1 - smooth(come)) * 34 - go * 62);
+    const turn = side * (narrow ? 0.35 : 1) * (-8 + 5 * walk + (1 - smooth(come)) * 34 - go * 62);
     const x = side * (narrow ? 0.2 : 1) * ((1 - smooth(come)) * -260 + go * go * 420);
     style.visibility = 'visible';
     style.opacity = shown.toFixed(3);

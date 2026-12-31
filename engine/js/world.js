@@ -48,7 +48,9 @@ const HOLD_AT = 0.55, DIVE_AT = 0.72, RAIL = [0.60, 0.84];
 const timeline = (orbit, position) => position > 0 ? DIVE_AT + (1 - DIVE_AT) * clamp(position / 0.5)
   : orbit < RAIL[1] ? HOLD_AT * clamp((orbit - RAIL[0]) / (RAIL[1] - RAIL[0])) : HOLD_AT + (DIVE_AT - HOLD_AT) * clamp((orbit - RAIL[1]) / (1 - RAIL[1]));
 const OPEN_SECONDS = 2.6;
+const HALO = color(0.30, 0.17, 0.06), PAPER = color(0.945, 0.925, 0.89), INK = color(0.012, 0.022, 0.038); // the last two are screen values
 const CYAN = color(0.10, 0.72, 1), AMBER = color(1, 0.42, 0.10), RED = color(1, 0.05, 0.16);
+const WHITE = color(1, 0.96, 0.9);
 const PITCH = 11.5; // distance between two rooms inside
 const STAND = V(-0.35, 2.3, 4.6);
 const LOOK = V(0.7, 1.72, CZ);
@@ -64,12 +66,12 @@ const INSIDE = [
     lamps: [['skylight', [0.97, 0.98, 1], 34, [0, 6.2, 0.4], [9, 0.02, 1]]], gain: [1.01, 1, 0.975], lift: [0.010, 0.010, 0.013] },
   { id: 'stockcast', cool: [0.72, 0.66, 0.85], make: stockcast, wide: 0.66, peak: 7, exposure: 0.33, haze: [0.95, 0.6, 0.35], hazeAmount: 0.006, key: { from: V(0.75, 0.55, 0.9), color: color(1, 0.72, 0.44), power: 5 }, look: V(0.8, 1.5, CZ - 0.4), focus: -0.5,
     lamps: [['skylight', [1, 0.84, 0.7], 6, [0, 6.2, -3.05], [9, 0.02, 0.9]], ['side', [1, 0.74, 0.52], 3, [5.4, 2.5, 0.5], [0.02, 5.2, 12]]], beams: { from: [[-3.6, -3], [-2.45, -1.85], [-1.3, -0.7], [-0.15, 0.45], [1, 1.6]], sun: [1, -0.34, 0.42], tint: [1, 0.6, 0.3], power: 0.028 }, gain: [1.01, 0.99, 0.96], lift: [0.016, 0.012, 0.014] },
-  { id: 'nyc', cool: [0.9, 0.95, 1], make: nyc, wide: 0.63, peak: 2.2, exposure: 2.1, haze: [0.10, 0.14, 0.24], hazeAmount: 0.008, key: { from: V(-0.35, 1, 1.0), color: color(0.72, 0.82, 1), power: 1.5 }, look: V(0.85, 2.3, CZ), focus: 0.1,
+  { id: 'nyc', dim: 1, cool: [0.9, 0.95, 1], make: nyc, wide: 0.63, peak: 2.2, exposure: 2.1, haze: [0.10, 0.14, 0.24], hazeAmount: 0.008, key: { from: V(-0.35, 1, 1.0), color: color(0.72, 0.82, 1), power: 1.5 }, look: V(0.85, 2.3, CZ), focus: 0.1,
     lamps: [['skylight', [0.42, 0.58, 1], 9, [0, 6.2, -3.6], [9, 0.02, 0.6]], ['strip', [1, 0.5, 0.16], 20, [CX, 2.54, -1.05], [0.05, 0.012, 0.9]], ['floorstrip', [1, 0.5, 0.16], 6, [0, 0.05, -4.4], [8.6, 0.03, 0.02]]], gain: [1, 0.995, 1.0], lift: [0.010, 0.014, 0.026] },
 ];
 // the room outside, at three times of the day
 const DAY = [
-  { exposure: 0.70, sky: color(0.80, 0.89, 1).multiplyScalar(5), key: { from: B(1, -0.4, 0.74), color: color(1, 0.92, 0.8), power: 7 }, haze: [0.9, 0.93, 0.95], lift: [0.012, 0.012, 0.016], gain: [1, 1, 0.985] },
+  { exposure: 0.98, sky: color(0.80, 0.89, 1).multiplyScalar(5), key: { from: B(1, -0.4, 0.74), color: color(1, 0.92, 0.8), power: 7 }, haze: [0.9, 0.93, 0.95], lift: [0.012, 0.012, 0.016], gain: [1, 1, 0.985] },
   { exposure: 1.0, sky: color(0.95, 0.74, 0.62).multiplyScalar(3), key: { from: B(1, -0.3, 0.27), color: color(1, 0.6, 0.3), power: 11 }, haze: [1, 0.74, 0.5], lift: [0.018, 0.012, 0.016], gain: [1, 0.985, 0.95] },
   { exposure: 1.65, sky: color(0.13, 0.23, 0.52).multiplyScalar(0.34), key: { from: B(-0.9, -0.75, 1), color: color(1, 0.62, 0.34), power: 0.95 }, haze: [0.05, 0.08, 0.14], lift: [0.010, 0.013, 0.024], gain: [1, 0.99, 0.99] },
 ];
@@ -116,16 +118,15 @@ export async function start(state) {
   roomLight.peaks.value.set(8, 5, 0.8);
   roomLight.gloss.value = 0.9;
   const roomMaps = { room: [], desk: [] };
-  for (const part of ['room', 'desk']) roomMaps[part].push(await texture(`engine/assets/${part}_night.webp`));
+  for (const part of ['room', 'desk']) roomMaps[part].push(await texture(`engine/assets/${part}_day.webp`));
   await document.fonts.load('600 40px Saira');
   const [roomModel, cam] = await Promise.all([model('room'), screens(profile).then(s => dslr({ screens: s, tier }))]);
   const machine = cam.group;
   const paperLooks = await papers(profile);
-  // morning and evening arrive later; until then the night map stands in for them
+  // evening and night arrive later; until then the morning map stands in for them
   const dressRoom = () => Promise.all(roomModel.children.map(part => {
-    const n = roomMaps[part.name][0];
-    const [d, g] = [roomMaps[part.name][1] || n, roomMaps[part.name][2] || n];
-    return dressBaked(part, roomLight, [d, g, n], paperLooks);
+    const d = roomMaps[part.name][0];
+    return dressBaked(part, roomLight, [d, d, d], paperLooks);
   }));
   await dressRoom();
   room.add(roomModel);
@@ -186,6 +187,7 @@ export async function start(state) {
   room.add(roomKey, roomKey.target);
 
   const haze = new THREE.Color();
+  let night = 0, dim = null;
   let roomEnv = null, roomEnvTime = -1;
   /** time: 0 morning, 1 golden hour, 2 night */
   function setRoomTime(time, sway) {
@@ -212,9 +214,12 @@ export async function start(state) {
     u.lift.value.fromArray(a.lift).lerp(V(...b.lift), f);
     u.gain.value.fromArray(a.gain).lerp(V(...b.gain), f);
     const dark = smooth(time - 0.6); // the neon is for the evening
-    neons.forEach(o => (o.material.color.copy(o.userData.tint ||= o.material.color.clone()).multiplyScalar(mix(0.15, 1, dark))));
-    rims.forEach(l => (l.intensity = l.userData.power * mix(0.1, 1, dark)));
-    u.neon.value = mix(0.35, 1, dark);
+    neons.forEach(o => { o.visible = dark > 0.01; o.material.color.copy(o.userData.tint ||= o.material.color.clone()).multiplyScalar(dark); });
+    halo.material.color.copy(CYAN).multiplyScalar(5 * dark).add(HALO);
+    cam.neon.forEach(o => (o.material.emissiveIntensity = 0.25 + 4.75 * dark));
+    rims.forEach(l => (l.intensity = l.userData.power * mix(0.02, 1, dark)));
+    u.neon.value = mix(0.12, 1, dark);
+    night = smooth((time - 1.25) / 0.5);
     roomLight.tint.value.setRGB(mix(1, 0.24, dark), mix(1, 0.33, dark), mix(1, 0.52, dark));
   }
 
@@ -230,6 +235,7 @@ export async function start(state) {
   const insideRims = [[CYAN, V(-3.4, 2.9, 1.2)], [AMBER, V(4.2, 2.6, -2.6)]].map(([tint, at]) => {
     const l = new THREE.PointLight(tint, 1, 14, 2);
     l.userData.at = at;
+    l.userData.tint = tint;
     inside.add(l);
     return l;
   });
@@ -286,7 +292,7 @@ export async function start(state) {
       root.add(o);
       return o;
     });
-    for (const [size, at, tint, power] of [[[0.04, 3.4, 0.04], [-3.9, 2.3, -4.2], CYAN, 6], [[7.8, 0.035, 0.035], [0.2, 0.06, -4.25], CYAN, 4], [[0.04, 2.6, 0.04], [4.25, 2.5, -4.2], AMBER, 6]]) tube(size, V(...at), tint, power / spec.exposure, root);
+    if (spec.dim) for (const [size, at, tint, power] of [[[0.04, 3.4, 0.04], [-3.9, 2.3, -4.2], CYAN, 6], [[7.8, 0.035, 0.035], [0.2, 0.06, -4.25], CYAN, 4], [[0.04, 2.6, 0.04], [4.25, 2.5, -4.2], AMBER, 6]]) tube(size, V(...at), tint, power / spec.exposure, root);
     const beams = spec.beams ? beam(spec.beams) : null;
     if (beams) root.add(beams);
     const moving = new THREE.Group();
@@ -479,7 +485,7 @@ export async function start(state) {
     T = opening.on ? opening.t : position < 0.5 ? timeline(orbit, position) : 0;
   }
 
-  let drift = 2, daylight = 2;
+  let drift = 0, daylight = 0;
   const k0 = k => (k % 2 ? 0.17 : -0.17); // the subject stands opposite the words
   let orbit = state.orbit, arc = state.arc;
   const goAt = V(), goTurn = new THREE.Quaternion();
@@ -517,11 +523,11 @@ export async function start(state) {
         const g = 1 - (f - 0.5) / 0.5;
         roomPose(ROOM.work, ROOM.door, smooth(g) * 0.35 + g * g * g * 0.65);
         view.fade = 1 - smooth((g - 0.86) / 0.13);
-        view.time = 1.75;
+        view.time = 0.1;
       } else if (p < last + 2) {
         const g = smooth(p - last - 1);
         roomPose(ROOM.work, ROOM.study, g);
-        view.time = mix(1.75, 1.85, g);
+        view.time = mix(0.1, 0.45, g);
       } else if (p >= last + 3) { // round to the first picture
         const g = smooth(p - last - 3);
         roomPose(ROOM.night, ROOM.night, 0);
@@ -529,11 +535,11 @@ export async function start(state) {
         walk(0, 1);
         camera.position.lerp(from, 1 - g); camera.quaternion.slerp(turn, 1 - g);
         view.focus = mix(focus, view.focus, g); view.shiftX = mix(shift, view.shiftX, g); view.shiftY = mix(rise, view.shiftY, g);
-        view.time = 2;
+        view.time = mix(1, daylight, g);
       } else {
         const g = smooth(p - last - 2);
         roomPose(ROOM.study, ROOM.night, g);
-        view.time = mix(1.85, 2, g);
+        view.time = mix(0.45, 1, g);
       }
       return;
     }
@@ -729,8 +735,9 @@ export async function start(state) {
       key.target.position.set(CX, 1.3, z + CZ);
       key.position.copy(c.key.from).normalize().multiplyScalar(8).add(key.target.position);
       key.position.x += eased.x * 0.8;
-      insideRims.forEach(l => { l.position.copy(l.userData.at); l.position.z += z; l.intensity = 26 / c.exposure; });
-      u.neon.value = 1;
+      insideRims.forEach(l => { l.position.copy(l.userData.at); l.position.z += z; l.intensity = (c.dim ? 26 : 5) / c.exposure; l.color.copy(c.dim ? l.userData.tint : WHITE); });
+      night = mix(a.dim || 0, b.dim || 0, smooth((t - 0.3) / 0.4));
+      u.neon.value = mix(0.2, 1, night);
       dust.position.z = z;
       dust.material.uniforms.time.value = now;
       dust.material.uniforms.tint.value.copy(c.key.color).multiplyScalar(0.34 / u.exposure.value);
@@ -739,6 +746,9 @@ export async function start(state) {
       if (!places[view.next]) need(view.next);
     }
 
+    u.lit.value = 1 - night;
+    u.veil.value.copy(PAPER).lerp(INK, night);
+    if (dim !== night > 0.5) document.body.classList.toggle('dim', dim = night > 0.5); // light words on a dark scene, dark words on a light one
     u.low.value = portrait() ? 1 : 0;
     u.side.value = clamp(0.5 - view.shiftX * 3.2);
     label();
@@ -777,7 +787,7 @@ export async function start(state) {
     times = [];
     spent = 0;
   }
-  const world = { toys, opening, camera, cam, get T() { return T; }, get lift() { return lift; },  get tier() { return tier; }, info: renderer.info, draw, need, places, get position() { return position; }, setDrift: v => (drift = v), snap() { position = state.position; orbit = state.orbit; arc = state.arc; cut = 1; cutting = false; }, jump(p) { state.position = position = p; cut = 1; cutting = false; }, frame: 0 };
+  const world = { toys, opening, camera, cam, get T() { return T; }, get lift() { return lift; },  get tier() { return tier; }, info: renderer.info, draw, need, places, get position() { return position; }, setDrift: v => (drift = v), snap() { position = state.position; orbit = state.orbit; arc = state.arc; cut = 1; cutting = false; }, set(p, o) { scrollTo(0, 0); state.position = position = p; state.orbit = orbit = o; cut = 1; cutting = false; }, jump(p) { state.position = position = p; cut = 1; cutting = false; }, frame: 0 };
   window.world3d = world;
 
   addEventListener('resize', () => { resize(); dirty = true; });
@@ -794,8 +804,9 @@ export async function start(state) {
   (async () => {
     const first = clamp(Math.round(state.position) - 1, 0, 4);
     await need(first);
-    for (const part of ['room', 'desk']) for (const n of ['day', 'gold']) roomMaps[part].push(await texture(`engine/assets/${part}_${n}.webp`));
-    await dressRoom();
+    for (const part of ['room', 'desk']) for (const n of ['gold', 'night']) roomMaps[part].push(await texture(`engine/assets/${part}_${n}.webp`));
+    for (const part of roomModel.children) part.traverse(o => { const m = o.material?.userData.maps; if (m) [, m.map1.value, m.map2.value] = roomMaps[part.name]; });
+    world.lit = true;
     roomEnvTime = -1;
     for (const i of [0, 1, 2, 3, 4]) await need(i);
     dirty = true;

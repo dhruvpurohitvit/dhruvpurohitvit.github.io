@@ -63,7 +63,7 @@ const checks = {
     await p.waitForFunction(() => window.world3d.toys.zoom < 0.9, null, { timeout: 15000 });
     await p.click('#left', { force: true }); await p.click('#out');
     await p.$eval('#spot-dial', b => b.click());
-    assert.equal(await toys('t.time'), 0); // it starts at night, then comes the morning
+    assert.equal(await toys('t.time'), 1); // it starts in the morning, then comes the golden hour
     await p.$eval('#spot-shutter', b => b.click());
     await p.waitForSelector('#held.on', { timeout: 30000 });
     assert.equal(await p.textContent('#held [data-go]'), 'Go inside Sovereign AI');

@@ -53,7 +53,7 @@ export class Lens {
       float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
         vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1., 0.), vec2(127.1, 311.7)), dot(i + vec2(0., 1.), vec2(127.1, 311.7)), dot(i + 1., vec2(127.1, 311.7)))) * 43758.5453);
         return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
-      uniform sampler2D src, glow, depth; uniform vec2 px; uniform float near, far, focus, aperture, maxBlur, exposure, hazeAmount, bloom, saturation; uniform vec3 haze, lift, gain; uniform float neon, side, low;
+      uniform sampler2D src, glow, depth; uniform vec2 px; uniform float near, far, focus, aperture, maxBlur, exposure, hazeAmount, bloom, saturation; uniform vec3 haze, lift, gain, veil; uniform float lit; uniform float neon, side, low;
       float z(vec2 u){ float d = texture2D(depth, u).x; return near * far / (far - d * (far - near)); }
       float coc(float d){ return clamp(aperture * abs(d - focus) / max(d, .001), 0., maxBlur); }
       float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -101,7 +101,7 @@ export class Lens {
           c += max(s - .25, 0.) * vec3(.25, .72, 1.) * .012 * neon;
         #endif
         c *= exposure;
-        c *= 1. - dot(q, q) * mix(.55, 1.05, neon);
+        c *= 1. - dot(q, q) * mix(mix(.55, 1.05, neon), .28, lit);
         c = aces(c);
         c = pow(c, vec3(1. / 2.2));
         c = c * (gain - lift) + lift;
@@ -109,19 +109,19 @@ export class Lens {
         c = mix(c, c * mix(vec3(.70, 1.0, 1.20), vec3(1.07, 1.0, .92), smoothstep(.08, .72, l)), .8 * neon); // cold shadows, warm lights
         c = mix(c, c * c * (3. - 2. * c), .35 * neon);
         c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, saturation);
-        float shade = low > .5 ? smoothstep(.62, .12, uv0.y) * .80 : mix(smoothstep(.60, .06, uv0.x), smoothstep(.40, .94, uv0.x), side) * .84;
-        c = mix(c, vec3(.012, .022, .038), shade);
-        c = mix(c, vec3(.035, .075, .10) + vec3(.10, .15, .18) * ice, grow);
+        float shade = low > .5 ? smoothstep(.62, .12, uv0.y) * mix(.80, .90, lit) : mix(smoothstep(.60, .06, uv0.x), smoothstep(.40, .94, uv0.x), side) * mix(.84, .80, lit);
+        c = mix(c, veil, shade);
+        c = mix(c, mix(vec3(.035, .075, .10) + vec3(.10, .15, .18) * ice, vec3(.74, .80, .83) + vec3(.20, .17, .15) * ice, lit), grow);
         gl_FragColor = vec4(c, 1.);
       }`, {
       dim: { value: null }, ring: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, frost: { value: 0 }, reach: this.corner.uniforms.reach,
-      side: { value: 0 }, low: { value: 0 }, src: { value: null }, glow: { value: null }, depth: { value: null }, px: { value: new THREE.Vector2() }, near: { value: 0.1 }, far: { value: 60 }, focus: { value: 3 }, aperture: { value: 20 }, maxBlur: { value: 10 },
+      veil: { value: new THREE.Color() }, lit: { value: 1 }, side: { value: 0 }, low: { value: 0 }, src: { value: null }, glow: { value: null }, depth: { value: null }, px: { value: new THREE.Vector2() }, near: { value: 0.1 }, far: { value: 60 }, focus: { value: 3 }, aperture: { value: 20 }, maxBlur: { value: 10 },
       exposure: { value: 1 }, haze: { value: new THREE.Color() }, hazeAmount: { value: 0 }, time: { value: 0 }, bloom: { value: 0.09 }, neon: { value: 1 }, fade: { value: 1 }, saturation: { value: 1 },
       lift: { value: new THREE.Vector3() }, gain: { value: new THREE.Vector3(1, 1, 1) },
     });
     this.look = this.final.uniforms;
     // smooths the remaining hard steps along bright edges, then adds film grain
-    this.edges = pass(`varying vec2 uv0; uniform sampler2D src; uniform vec2 px; uniform float time, fade;
+    this.edges = pass(`varying vec2 uv0; uniform sampler2D src; uniform vec2 px; uniform float time, fade; uniform vec3 veil;
       float l(vec2 o){ return dot(texture2D(src, uv0 + o * px).rgb, vec3(.299, .587, .114)); }
       float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main(){
@@ -137,8 +137,8 @@ export class Lens {
           c = lb < lo || lb > hi ? a : b;
         }
         c += (hash(gl_FragCoord.xy + fract(time) * 91.) - .5) * .014;
-        gl_FragColor = vec4(c * fade, 1.);
-      }`, { src: { value: null }, px: this.look.px, time: this.look.time, fade: this.look.fade });
+        gl_FragColor = vec4(mix(veil, c, fade), 1.);
+      }`, { src: { value: null }, px: this.look.px, time: this.look.time, fade: this.look.fade, veil: this.look.veil });
   }
 
   setSize(w, h, { samples, blur, glow }) {
