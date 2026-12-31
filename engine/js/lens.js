@@ -80,8 +80,8 @@ export class Lens {
         #ifdef BLUR
           float r0 = coc(d0), total = 1.;
           float turn = hash(gl_FragCoord.xy) * 6.283;
-          for (int i = 1; i < 30; i++) {
-            float k = sqrt(float(i) / 30.), a = float(i) * 2.39996 + turn;
+          for (int i = 1; i < TAPS; i++) {
+            float k = sqrt(float(i) / float(TAPS)), a = float(i) * 2.39996 + turn;
             vec2 at = uv1 + vec2(cos(a), sin(a)) * k * maxBlur * px;
             float d = z(at), r = coc(d);
             if (d > d0) r = min(r, r0 * 1.5); // a sharp thing in front does not collect the blur behind it
@@ -141,7 +141,7 @@ export class Lens {
       }`, { src: { value: null }, px: this.look.px, time: this.look.time, fade: this.look.fade, veil: this.look.veil });
   }
 
-  setSize(w, h, { samples, blur, glow }) {
+  setSize(w, h, { samples, blur, glow, taps = 30 }) {
     this.targets?.forEach(t => t.dispose());
     this.main?.depthTexture.dispose();
     this.main?.dispose();
@@ -152,7 +152,7 @@ export class Lens {
     this.dim?.forEach(t => t.dispose());
     this.dim = blur ? [0, 1].map(() => new THREE.WebGLRenderTarget(w >> 1, h >> 1, { depthBuffer: false })) : null;
     this.corner.uniforms.px.value.set(2 / w, 2 / h);
-    this.final.defines = { ...(blur && { BLUR: 1 }), ...(glow && { GLOW: 1 }) };
+    this.final.defines = { ...(blur && { BLUR: 1, TAPS: taps }), ...(glow && { GLOW: 1 }) };
     this.final.needsUpdate = true;
     this.look.px.value.set(1 / w, 1 / h);
     this.height = h;

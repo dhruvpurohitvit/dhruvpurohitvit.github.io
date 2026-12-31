@@ -23,6 +23,7 @@ const world3d = () => window.world3d;
 
 // ---- words in space ----
 const panels = chapters.map(c => $('.panel', c));
+const beatBoxes = $$('.beat');
 const beatsAt = [null, [0.11, 0.34], [0.35, 0.58], [0.73, 1.0]];
 const writers = $$('.chapter:not(#intro) .story, .beat p').map(el => {
   const text = el.textContent, seen = document.createElement('span'), rest = document.createElement('span'), caret = document.createElement('i');
@@ -64,7 +65,7 @@ function place(position, arc, orbit, step) {
     const w = writerOf($('.story', p));
     if (w && come > 0.75) { w.count += dt * 46; w.write(w.count); }
   });
-  $$('.beat').forEach((b, k) => {
+  beatBoxes.forEach((b, k) => {
     if (!beatsAt[k]) return;
     const [from, to] = beatsAt[k], v = (orbit - from) / (to - from), out = Math.max(clamp(position / 0.22), k === 3 ? 0 : clamp((v - 0.8) / 0.2));
     const shown = position > 1 || v <= 0 || v > 1.001 ? 0 : smooth(v / 0.12) * (1 - smooth(out)), side = k === 2 ? 1 : -1;
@@ -105,7 +106,7 @@ function readScroll() {
   const walk = calm ? 0 : Math.min(1, Math.max(0, f / stay));
   // a jump by button goes straight to its place, without racing through the whole walk
   if (i === 0) { if (touring || performance.now() > selfScrollUntil || f < 0.01) state.orbit = walk; } else state.arc = i === last ? 0 : walk;
-  document.documentElement.style.setProperty('--pos', state.position.toFixed(3));
+  $('#bar').style.setProperty('--pos', state.position.toFixed(3)); // only here: on the whole page it would restyle everything
   if (!world3d()) place(state.position, state.arc, state.orbit);
   const now = Math.round(state.position) % (last + 1);
   if (now === state.chapter) return;
@@ -125,6 +126,7 @@ function goTo(i) {
   flight = 0;
   scrollTo({ top, behavior: calm ? 'instant' : 'smooth' });
 }
+let flightTop = -9;
 let flight = 0; // a new flight, or the visitor's hand, ends the one before
 function fly(top, ms) {
   const mine = flight = performance.now(), from = scrollY;
@@ -133,6 +135,7 @@ function fly(top, ms) {
     const t = Math.min(1, Math.max(0, (now - mine) / ms));
     selfScrollUntil = performance.now() + 300;
     scrollTo({ top: from + (top - from) * (t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) ** 2), behavior: 'instant' });
+    flightTop = scrollY;
     if (t < 1) requestAnimationFrame(step); else flight = 0;
   };
   requestAnimationFrame(step);
@@ -207,7 +210,7 @@ addEventListener('wheel', takeOver, { passive: true });
 addEventListener('touchmove', takeOver, { passive: true });
 addEventListener('scroll', () => {
   readScroll();
-  if (performance.now() > selfScrollUntil && !(touring && !calm && Math.abs(scrollY - rideTop) < 4)) takeOver(); // for example the scrollbar
+  if (performance.now() > selfScrollUntil && !(flight && Math.abs(scrollY - flightTop) < 4) && !(touring && !calm && Math.abs(scrollY - rideTop) < 4)) takeOver(); // for example the scrollbar
 }, { passive: true });
 addEventListener('resize', readScroll);
 
@@ -262,7 +265,7 @@ if (wanted > 0) goTo(wanted);
 readScroll();
 
 import('./sound.js').then(s => { state.sound = s.sound($('#sound')); document.addEventListener('click', e => { if (e.target.closest('button:not(#sound, #spot-shutter, #spot-dial, #spot-photos, #spot-lens), a')) state.sound.play('tick'); }); }).catch(console.error);
-import('./hud.js').then(h => (state.hud = h.hud($('#hud')))).catch(console.error);
+import('./hud.js').then(h => h.settle()).catch(console.error);
 import('./world.js').then(w => w.start(state)).catch(err => {
   console.error(err);
   location.replace('quick.html');

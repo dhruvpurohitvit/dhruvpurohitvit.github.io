@@ -65,6 +65,10 @@ export function sound(button) {
     },
     snap: at => { click(at, 1); tone(at, { from: 210, to: 70, long: 0.12, gain: 0.5 }); tone(at + 0.004, { from: 2350 * vary(0.03), to: 2300, long: 0.16, gain: 0.018 }); },
     gate: at => { for (let i = 0; i < 5; i++) hit(at + i * 0.018, { from: 2400 + i * 420, to: 3800 + i * 380, q: 5, long: 0.05, gain: 0.06, pan: -0.4 + i * 0.2 }); },
+    // three plucked strings, a little apart
+    string: at => { const k = vary(0.08); [196, 247, 294].forEach((f, i) => { tone(at + i * 0.028, { from: f * k * 1.01, to: f * k, long: 0.5, gain: 0.075, type: 'triangle', pan: -0.3 + i * 0.3 }); hit(at + i * 0.028, { from: 2600, q: 2, long: 0.012, gain: 0.05 }); }); },
+    mug: at => { const k = vary(0.05); for (const [d, v] of [[0, 1], [0.21, 0.45], [0.33, 0.2]]) { tone(at + d, { from: 1840 * k, to: 1820 * k, long: 0.16, gain: 0.07 * v, pan: 0.4 }); tone(at + d, { from: 3170 * k, long: 0.09, gain: 0.035 * v, pan: 0.4 }); tone(at + d, { from: 230, to: 150, long: 0.05, gain: 0.22 * v, pan: 0.4 }); } },
+    pencil: at => { for (let i = 0; i < 9; i++) hit(at + i * 0.115 * vary(0.12), { from: 3000 * vary(0.2), to: 4600 * vary(0.2), q: 1.4, long: 0.08, rise: 0.02, gain: 0.045 * vary(0.3) }); },
     paper: at => { hit(at, { type: 'highpass', from: 2600, to: 5200, q: 0.5, long: 0.13, rise: 0.03, gain: 0.07 }); hit(at + 0.09, { type: 'highpass', from: 4200, to: 3000, q: 0.5, long: 0.07, rise: 0.02, gain: 0.05 }); },
   };
 

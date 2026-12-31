@@ -21,8 +21,8 @@ const color = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.LinearSRGBCol
 const TIERS = [
   { ratio: 0.8, samples: 0, blur: false, glow: false, mirror: 0, shadow: 512, dust: 0 },
   { ratio: 1.15, samples: 0, blur: false, glow: true, mirror: 0, shadow: 1024, dust: 60 },
-  { ratio: 1.4, samples: 4, blur: true, glow: true, mirror: 384, shadow: 1024, dust: 120 },
-  { ratio: 1.75, samples: 4, blur: true, glow: true, mirror: 768, shadow: 2048, dust: 220 },
+  { ratio: 1.25, samples: 4, blur: true, taps: 16, glow: true, mirror: 0, shadow: 1024, dust: 120 },
+  { ratio: 1.75, samples: 4, blur: true, taps: 30, glow: true, mirror: 768, shadow: 2048, dust: 220 },
 ];
 
 // ---- where the camera stands ----
@@ -31,7 +31,7 @@ const ROOM = {
   intro: { at: B(-0.26, -1.16, 1.15), look: B(0.34, 0.12, 0.905), shift: [0.15, 0], rise: 0.23 },
   door: { at: B(0.34, 0.03, 0.94), look: B(0.34, 0.6, 0.94), shift: [0, 0], rise: 0 },
   work: { at: B(-0.34, -0.60, 1.52), look: B(-0.325, -0.06, 0.76), shift: [0.17, 0], rise: 0.22, cards: true },
-  study: { at: B(0.06, -0.86, 1.62), look: B(0.05, -0.02, 0.78), shift: [-0.31, 0], rise: 0.22, cards: true },
+  study: { at: B(0.30, -0.78, 1.50), look: B(0.42, 1.5, 1.42), shift: [-0.21, 0], rise: 0.20, cards: true } /* the board on the wall */,
   night: { at: B(-0.22, -1.06, 1.12), look: B(0.34, 0.12, 0.905), shift: [0.16, 0], rise: 0.19 },
 };
 // The walk round the camera while the intro scrolls: angle round it, angle from above, distance, how far
@@ -98,6 +98,7 @@ export async function start(state) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', alpha: false });
   renderer.setClearColor(0x050506, 1);
   renderer.shadowMap.enabled = true;
+  renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.NoToneMapping; // the lens does it
   renderer.info.autoReset = false;
@@ -108,7 +109,9 @@ export async function start(state) {
   await Promise.all(['500 50px Saira', '700 60px Saira'].map(f => document.fonts.load(f)));
 
   const phone = matchMedia('(pointer: coarse)').matches || innerWidth < 760;
-  let tier = query.has('tier') ? +query.get('tier') : phone ? 1 : 3;
+  const chip = (() => { const g = renderer.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'); return String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)); })();
+  const weak = /SwiftShader|llvmpipe|Basic Render|Mali-(4|T|G[357]\d\b)|Adreno \(TM\) [3-6]\d\d|PowerVR/i.test(chip), shared = /Intel|UHD|Iris|Vega|Radeon\(TM\) Graphics/i.test(chip);
+  let tier = query.has('tier') ? +query.get('tier') : weak ? 0 : phone ? 1 : shared ? 2 : 3;
   const fixedTier = query.has('tier');
   const lens = new Lens(renderer);
   let mirror = null, dirty = true;
@@ -189,10 +192,10 @@ export async function start(state) {
   room.add(roomKey, roomKey.target);
 
   const haze = new THREE.Color();
-  let night = 0, dim = null;
+  let night = 0, dim = null, timeBefore = -1, envTaken = -9, shadowOf = '';
   let roomEnv = null, roomEnvTime = -1;
   /** time: 0 morning, 1 golden hour, 2 night */
-  function setRoomTime(time, sway) {
+  function setRoomTime(time) {
     const i = Math.min(1, Math.floor(time)), f = time - i, a = DAY[i], b = DAY[i + 1];
     roomLight.mixA.value = clamp(time);
     roomLight.mixB.value = clamp(time - 1);
@@ -200,8 +203,11 @@ export async function start(state) {
     roomKey.color.copy(a.key.color).lerp(b.key.color, f);
     roomKey.intensity = mix(a.key.power, b.key.power, f);
     roomKey.position.copy(a.key.from).normalize().lerp(b.key.from.clone().normalize(), f).multiplyScalar(2.4).add(MACHINE);
-    roomKey.position.z += sway * 0.35;
-    if (!roomEnv || Math.abs(time - roomEnvTime) > (tier < 2 ? 0.2 : 0.07)) {
+    // the reflections are taken again when the light has come to rest, or now and then while it changes
+    const gap = Math.abs(time - roomEnvTime), rested = time === timeBefore;
+    timeBefore = time;
+    if (!roomEnv || (rested ? gap > 0.02 : gap > (tier < 2 ? 0.6 : 0.3)) && now - envTaken > 0.35) {
+      envTaken = now;
       const old = roomEnv, neon = smooth((time - 1.05) / 0.75);
       boxes.forEach(o => { const c = o.userData.tint, l = (c.r + c.g + c.b) / 3; o.material.color.setRGB(l, l * 0.97, l * 0.93).lerp(c, neon); }); // by day the softboxes are white
       roomEnv = (boxes.forEach(o => (o.visible = true)), captureLight(renderer, room, B(0.3, -0.35, 1.12), roomLight, [machine]));
@@ -315,6 +321,7 @@ export async function start(state) {
     const place = { root, moving, mechanism, uniforms, spec, beams, screen: lamps.find(l => l.name === 'screen'), clock: 0, look: spec.look };
     renderer.setRenderTarget(lens.main); // programs differ between the screen and a buffer
     await renderer.compileAsync(root, camera, inside).catch(() => {});
+    await warm(root);
     root.visible = false;
     if (i < INSIDE.length - 1) { // the barrel that leads on from here
       const b = place.barrel = await barrel(portOut(i), portIn(i + 1), WHITE, env.texture);
@@ -326,6 +333,26 @@ export async function start(state) {
     places[i] = place;
     return place;
   }
+  /** Sends pictures and shapes to the graphics card a few at a time, so that no single frame has to carry them all. */
+  async function warm(root) {
+    const pictures = new Set(), shapes = [];
+    root.traverse(o => { if (o.isMesh) shapes.push(o); for (const m of [o.material].flat()) for (const k in m || {}) if (m[k]?.isTexture && m[k].image && !m[k].isRenderTargetTexture) pictures.add(m[k]); });
+    for (const t of pictures) { renderer.initTexture(t); await nextFrame(); }
+    const eye = new THREE.PerspectiveCamera(), seen = shapes.map(o => o.visible);
+    for (let i = 0; i < shapes.length; i += 24) {
+      const some = new Set(shapes.slice(i, i + 24)), hidden = [];
+      inside.traverseVisible(o => { if ((o.isMesh || o.isPoints) && !some.has(o)) hidden.push(o); });
+      const culled = [...some].map(o => o.frustumCulled);
+      hidden.forEach(o => (o.layers.mask = 0)); some.forEach(o => (o.frustumCulled = false));
+      renderer.setRenderTarget(tiny); renderer.render(inside, eye); renderer.setRenderTarget(null);
+      hidden.forEach(o => (o.layers.mask = 1)); [...some].forEach((o, n) => (o.frustumCulled = culled[n]));
+      await nextFrame();
+    }
+    shapes.forEach((o, i) => (o.visible = seen[i]));
+  }
+  const tiny = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+  const nextFrame = () => new Promise(r => (document.hidden || query.has('still') ? setTimeout(r) : requestAnimationFrame(r)));
+  const quiet = () => new Promise(r => (query.has('still') || !window.requestIdleCallback ? setTimeout(r, 30) : requestIdleCallback(r, { timeout: 1200 })));
   const need = i => (loading[i] ||= loadPlace(i));
 
   // dust in the light
@@ -358,7 +385,8 @@ export async function start(state) {
     W = innerWidth;
     H = innerHeight;
     document.body.classList.toggle('plain-film', tier < 2); // live blur costs too much on slow devices
-    const q = TIERS[tier], ratio = Math.min(devicePixelRatio || 1, q.ratio);
+    const q = TIERS[tier], ratio = Math.min(devicePixelRatio || 1, q.ratio) * scale;
+    shadowOf = '';
     renderer.setPixelRatio(1);
     renderer.setSize(Math.round(W * ratio), Math.round(H * ratio), false);
     lens.setSize(Math.round(W * ratio), Math.round(H * ratio), q);
@@ -646,7 +674,7 @@ export async function start(state) {
 
   // ================================================================ every frame
   const wasAt = V();
-  let speed = 0, lastGate = -1;
+  let speed = 0, lastGate = -1, beat = 0, castBefore = false, resized = false, scale = 1;
   const pointer = { x: 0, y: 0 }, eased = { x: 0, y: 0 };
   addEventListener('pointermove', e => { pointer.x = (e.clientX / innerWidth) * 2 - 1; pointer.y = (e.clientY / innerHeight) * 2 - 1; }, { passive: true });
   let screen = -1, cutting = false, cut = 1, steady = 0, lastWanted = -1;
@@ -708,7 +736,7 @@ export async function start(state) {
     else camera.setViewOffset(W, H, -W * view.shiftX, H * 0.02, W, H);
     camera.updateMatrixWorld();
 
-    toys.update(dt, camera, view.near, view.inRoom && !document.querySelector('dialog[open]'));
+    toys.update(dt, camera, view.near, view.inRoom && !state.paused, Math.abs(position - 7) < 0.12);
     if (toys.focus) view.focus = mix(view.focus, toys.focus[0], toys.focus[1]);
     const u = lens.look;
     u.time.value = now;
@@ -739,7 +767,7 @@ export async function start(state) {
 
     let scene, uniforms, level;
     if (view.inRoom) {
-      setRoomTime(view.time, eased.x);
+      setRoomTime(view.time);
       cam.pose(T, state.calm ? 0 : now, opening.hold, dt);
       const lean = smooth(T / 0.12) * (1 - smooth((T - 0.14) / 0.06)); // it settles before it opens
       machine.position.y = MOUNT.y - 0.004 * lean;
@@ -765,7 +793,7 @@ export async function start(state) {
       key.intensity = c.key.power;
       key.target.position.set(CX, 1.3 + LEVEL[active], z + CZ);
       key.position.copy(c.key.from).normalize().multiplyScalar(8).add(key.target.position);
-      key.position.x += eased.x * 0.8;
+      if (tier > 2) key.position.x += eased.x * 0.8;
       insideRims.forEach(l => { l.position.copy(l.userData.at); l.position.z += z; l.position.y += LEVEL[active]; l.intensity = (c.neon ? 26 : 5) / c.exposure; l.color.copy(c.neon ? l.userData.tint : WHITE); });
       night = mix(a.dim || 0, b.dim || 0, smooth((t - 0.3) / 0.4));
       u.neon.value = mix(0.2, 1, night);
@@ -793,7 +821,11 @@ export async function start(state) {
     label();
     const shownAt = opening.on ? Math.max(position, 0.5 * smooth(T / 0.3)) : position; // the words step aside for the opening
     state.place?.(shownAt, arc, orbit, dt);
-    state.hud?.update({ position, chapter: state.chapter, focus: view.focus * (view.inRoom ? 1 : 0.6), aperture: view.inRoom ? 0.42 + 0.3 * Math.sin(now * 0.7) : 0.7, fov: camera.fov, time: now, calm: state.calm });
+    // ---- shadows only when needed ----
+    const moving = view.inRoom ? toys.busy || T > 0 && T < 1 : tier > 2 || (beat++ & 1) === 0;
+    const cast = view.inRoom ? `room ${view.time.toFixed(2)}` : `inside ${view.k} ${view.next} ${view.deep > 0.12} ${view.mixNext > 0.5}`;
+    if (moving || castBefore || cast !== shadowOf) { renderer.shadowMap.needsUpdate = true; shadowOf = cast; }
+    castBefore = view.inRoom && moving;
     renderer.info.reset();
     if (mirror && uniforms) mirror.render(renderer, scene, camera, uniforms, level);
     lens.render(scene, camera);
@@ -806,6 +838,7 @@ export async function start(state) {
     const dt = before ? Math.min(0.1, (ms - before) / 1000) : 1 / 60;
     const real = before ? ms - before : 0;
     before = ms;
+    if (resized) { resized = false; resize(); }
     const still = state.calm && orbit === state.orbit && Math.abs(state.position - position) < 0.0004 && cut === 1 && !dirty && !toys.busy;
     if (still) return;
     dirty = false;
@@ -814,14 +847,20 @@ export async function start(state) {
     // the middle value of about a second of frames, so that a single hitch does not count
     times.push(real);
     spent += real;
-    if (times.length < 45 && (spent < 2500 || times.length < 5)) return;
-    const middle = times.sort((a, b) => a - b)[times.length >> 1], target = phone ? 33.4 : 16.8;
+    if (times.length < 24 && (spent < 1200 || times.length < 5)) return;
+    const middle = times.sort((a, b) => a - b)[times.length >> 1], target = 16.8;
     // while rooms still load, short stops are normal: only a very slow device steps down then
-    const slow = middle > target * (world.complete ? 1.22 : 4), fast = world.complete && middle < target * 0.75;
+    const slow = middle > target * (world.complete ? 1.22 : 1.9), fast = world.complete && middle < target * 0.75;
     slowFor = slow ? slowFor + 1 : 0;
     fastFor = fast ? fastFor + 1 : 0;
-    if (slowFor >= 2 && tier > 0) { tier = middle > target * 4 ? 0 : tier - 1; if (world.complete) best = tier; slowFor = 0; resize(); }
-    else if (fastFor >= 3 && tier < best) { tier++; fastFor = 0; resize(); }
+    if (slowFor >= 2) { // first a few pixels less, then a lower level
+      if (middle > target * 3 && tier > 0) { tier = 0; scale = 1; }
+      else if (scale > 0.8) scale -= 0.15;
+      else if (tier > 0) { tier--; scale = 1; }
+      else scale = Math.max(0.6, scale - 0.1);
+      if (world.complete) best = tier;
+      slowFor = 0; resized = true;
+    } else if (fastFor >= 8 && (scale < 1 || tier < best)) { if (scale < 1) scale = Math.min(1, scale + 0.1); else tier++; fastFor = 0; resized = true; }
     world.frame = middle;
     times = [];
     spent = 0;
@@ -842,12 +881,13 @@ export async function start(state) {
   // the rest arrives in the background, nearest chapter first
   (async () => {
     const first = clamp(Math.round(state.position) - 1, 0, 4);
+    if (state.position < 0.5) await new Promise(r => setTimeout(r, query.has('still') ? 0 : 900)); // the first picture comes in smoothly
     await need(first);
     for (const part of ['room', 'desk']) for (const n of ['gold', 'night']) roomMaps[part].push(await texture(`engine/assets/${part}_${n}.webp`));
     for (const part of roomModel.children) part.traverse(o => { const m = o.material?.userData.maps; if (m) [, m.map1.value, m.map2.value] = roomMaps[part.name]; });
     world.lit = true;
     roomEnvTime = -1;
-    for (const i of [0, 1, 2, 3, 4]) await need(i);
+    for (const i of [0, 1, 2, 3, 4]) { await quiet(); await need(i); }
     dirty = true;
     world.complete = true;
   })().catch(console.error);

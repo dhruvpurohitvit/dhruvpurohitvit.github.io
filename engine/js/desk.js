@@ -1,6 +1,7 @@
 // The desk: a camera to turn, zoom and use, photos of the projects, and cards about work and study.
 import * as THREE from 'three';
 import { texture } from './surfaces.js';
+import { board } from './board.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const B = (x, y, z) => V(x, z, -y); // Blender has z up, three.js has y up
@@ -91,7 +92,7 @@ export async function desk({ room, cam: body, profile, state, wake, lens }) {
   };
   const want = { yaw: 0, pitch: 0, zoom: 1 };
   const LOW = -0.35, HIGH = 1.05; // how far the hand can tip the view; behind that it pulls back like rubber
-  let spin = 0, tip = 0, rest = 0, held = -1, from = null, clock = 0, leaving = 0, next = 0, press = 9, dialWant = 0, inView = false, over = null, wait = 0;
+  let spin = 0, tip = 0, rest = 0, held = -1, from = null, clock = 0, leaving = 0, next = 0, press = 9, dialWant = 0, inView = false, onBoard = false, over = null, wait = 0;
   const pose = { p: V(0, 0, 0), q: new THREE.Quaternion() }, start = { p: V(0, 0, 0), q: new THREE.Quaternion() };
 
   function show(i, source) {
@@ -132,11 +133,29 @@ export async function desk({ room, cam: body, profile, state, wake, lens }) {
 
   // ---- controls on the page ----
   const $ = s => document.querySelector(s);
+  // What can be touched, as plain boxes: searching the real meshes cost several milliseconds for each move of the mouse
+  const wall = await board({ room, profile, faces, state, wake, open: id => { document.getElementById(id).showModal(); state.paused = true; } });
+  const boxOf = o => new THREE.Box3().setFromObject(o);
+  const flat = (x, y, w, h) => new THREE.Box3().setFromCenterAndSize(B(x, y, TOP + 0.004), V(w, 0.012, h));
+  const CARDS = [[-0.21, -0.165], [-0.44, -0.16], [-0.21, 0], [-0.44, 0.01]]; // must match tools/room.py
+  const parts = [[boxOf(body.shutter).expandByScalar(0.006), { name: 'Take a photo', run: () => spots[1].run() }], [boxOf(dial).expandByScalar(0.006), { name: 'Change the light', run: setDial }]];
+  const machineBox = boxOf(body.group), openIt = { name: 'Open the camera', run: () => state.open(1) }, looseBox = new THREE.Box3();
+  const touchables = [
+    [machineBox, openIt],
+    [new THREE.Box3().setFromCenterAndSize(B(0.34, 0.125, 0.785), V(0.52, 0.045, 0.52)), { name: 'Spin the turntable', run: () => { me.touched = true; rest = 0; spin = 6.4; wake(); } }],
+    ...PRINTS.map(([x, y], i) => [flat(x, y, W, H), { name: names[i], run: () => show(i, 'desk') }]),
+    ...profile.cards.map((c, i) => [flat(...CARDS[i], 0.21, 0.14), { name: c.lines[0], run: () => state.go(c.chapter) }]),
+    ...wall.things.map(t => [t.box, t]),
+    [wall.box, { name: 'See the board', run: () => state.go(7) }],
+  ], pinned = wall.items.map(t => [t.box, t]);
+  me.wall = wall;
   const $say = $('#say'), $go = $('#held [data-go]'), box = $('#toys'), $held = $('#held');
   const spots = [
     { el: $('#spot-lens'), at: LENS.clone().add(V(0, 0, 0.01)), run: () => state.open(1) },
     { el: $('#spot-shutter'), at: placeOf(body.shutter).add(V(0, 0.008, 0)), run: () => { me.touched = true; shoot(); } },
     { el: $('#spot-dial'), at: placeOf(dial).add(V(0, 0.02, 0)), run: setDial },
+    { el: $('#spot-board'), at: wall.at.clone().add(V(-0.05, 0.445, 0.03)), run: () => state.go(7) },
+    { el: $('#spot-mug'), at: B(0.700, 0.012, 0.862), run: wall.things[0].run },
     { el: $('#spot-photos'), at: B(0.60, -0.285, 0.735), run: () => show(held < 0 ? next : (held + 1) % names.length, 'desk') },
   ];
   spots.forEach(s => s.el.addEventListener('click', s.run));
@@ -150,29 +169,23 @@ export async function desk({ room, cam: body, profile, state, wake, lens }) {
   $('#held [data-back]').addEventListener('click', putBack);
 
   // ---- fingers and mouse ----
-  const ray = new THREE.Raycaster(), spot = new THREE.Vector2(), fingers = new Map();
-  let moved = 0, gap = 0, stamp = 0, camera = null;
-  const mine = e => inView && !e.target.closest?.('.panel, header, #bar, dialog, #toys button, #held');
+  const ray = new THREE.Raycaster(), spot = new THREE.Vector2(), fingers = new Map(), at = V(0, 0, 0);
+  const nearest = list => { let best = null, far = Infinity; for (const [box, what] of list) if (ray.ray.intersectBox(box, at)) { const d = at.distanceToSquared(ray.ray.origin); if (d < far) { far = d; best = what; } } return best; };
+  let clockOn = 0, moved = 0, gap = 0, stamp = 0, camera = null;
+  const mine = e => (inView || onBoard) && !e.target.closest?.('.panel, header, #bar, dialog, #toys button, #held');
   function hit(e) {
     if (!camera) return null;
     spot.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
     ray.setFromCamera(spot, camera);
-    const h = ray.intersectObject(room, true).find(x => x.object.visible && x.object !== veil);
-    for (let o = h?.object; o; o = o.parent) {
-      const kind = o.userData.kind || '';
-      if (o === loose) return { name: `Go inside ${names[held]}`, run: () => $go.click() };
-      if (o === barrel) return { name: 'Open the camera', run: () => state.open(1) };
-      if (o === dial) return { name: 'Change the light', run: setDial };
-      if (o === body.shutter) return { name: 'Take a photo', run: spots[1].run };
-      if (o === body.group) return { name: 'Open the camera', run: () => state.open(1) };
-      if (/^print\d/.test(kind)) return { name: names[+kind[5]], run: () => show(+kind[5], 'desk') };
-      if (/^card\d/.test(kind)) return { name: profile.cards[+kind[4]].lines[0], run: () => state.go(profile.cards[+kind[4]].chapter) };
-    }
-    return null;
+    if (onBoard) return nearest(pinned);
+    if (loose.visible && ray.ray.intersectBox(looseBox.setFromObject(loose), at)) return { name: `Go inside ${names[held]}`, run: () => $go.click() };
+    const found = nearest(touchables);
+    return found === openIt ? nearest(parts) || openIt : found;
   }
   addEventListener('pointerdown', e => {
     if (!mine(e) || e.button > 0) return;
     fingers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (onBoard && e.pointerType !== 'mouse') over = hit(e);
     moved = 0; gap = 0; spin = 0; tip = 0; stamp = e.timeStamp;
   });
   addEventListener('pointermove', e => {
@@ -184,6 +197,7 @@ export async function desk({ room, cam: body, profile, state, wake, lens }) {
     const dx = e.clientX - was[0], dy = e.clientY - was[1];
     fingers.set(e.pointerId, [e.clientX, e.clientY]);
     moved += Math.abs(dx) + Math.abs(dy);
+    if (onBoard) return;
     if (fingers.size === 2) {
       const [a, b] = [...fingers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
       if (gap) turn(0, gap / d);
@@ -201,7 +215,7 @@ export async function desk({ room, cam: body, profile, state, wake, lens }) {
   const lift = e => {
     if (!fingers.delete(e.pointerId)) return;
     if (e.timeStamp - stamp > 90) spin = tip = 0; // it was held still before letting go
-    if (e.type === 'pointerup' && moved <= 6 && !state.opening()) { me.touched = true; const h = hit(e); if (h) h.run(); else putBack(); }
+    if (e.type === 'pointerup' && moved <= 6 && !state.opening()) { me.touched = true; const h = hit(e); if (h) h.run(); else putBack(); if (onBoard && e.pointerType !== 'mouse') over = null; }
     wake();
   };
   addEventListener('pointerup', lift);
@@ -241,11 +255,13 @@ export async function desk({ room, cam: body, profile, state, wake, lens }) {
   };
 
   /** After the camera is placed. */
-  me.update = (dt, cam, near, visible) => {
+  me.update = (dt, cam, near, visible, atBoard) => {
+    onBoard = visible && atBoard;
+    wall.update(dt, clockOn += dt, over, lens.look.exposure.value, state.calm);
     camera = cam;
     inView = visible && near > 0.9;
     document.body.classList.toggle('desk', inView);
-    if (!inView) { document.body.classList.remove('pointing', 'turning'); over = null; $('#tip').textContent = ''; if (held >= 0 && !leaving) putBack(); }
+    if (!inView) { document.body.classList.remove('turning'); if (!onBoard) { document.body.classList.remove('pointing'); over = null; $('#tip').textContent = ''; } if (held >= 0 && !leaving) putBack(); }
     if (near === 0 && held >= 0) { held = -1; loose.visible = false; }
     // the tour begins with a photo
     wait = state.touring && inView ? wait + dt : 0;
@@ -307,7 +323,7 @@ export async function desk({ room, cam: body, profile, state, wake, lens }) {
       s.el.style.transform = `translate(${((p.x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - p.y) / 2 * innerHeight).toFixed(1)}px)`;
       s.el.classList.toggle('on', seen && Math.abs(p.x) < 0.98 && Math.abs(p.y) < 0.9);
     }
-    me.busy = held >= 0 || press < 1.3 || fingers.size > 0 || Math.abs(spin) > 0.01 || Math.abs(dial.rotation.y - dialHome - dialWant) > 0.01;
+    me.busy = held >= 0 || press < 1.3 || fingers.size > 0 || Math.abs(spin) > 0.01 || Math.abs(dial.rotation.y - dialHome - dialWant) > 0.01 || wall.busy;
   };
   return me;
 }

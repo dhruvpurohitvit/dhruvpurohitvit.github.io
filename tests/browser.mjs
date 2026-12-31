@@ -168,6 +168,21 @@ const checks = {
     assert.deepEqual(p.errors, []);
     return p;
   },
+  async 'the board: pointing plucks the strings, a click opens the project; the table answers too'() {
+    const p = await open();
+    await p.waitForFunction(() => document.body.classList.contains('desk'), null, { timeout: 60000 });
+    await p.$eval('#spot-mug', b => b.click()); assert(await p.evaluate(() => world3d.toys.wall.busy));
+    await p.$eval('#spot-board', b => b.click()); await reach(p, 8);
+    await p.waitForFunction(() => Math.abs(world3d.position - 7) < 0.002, null, { timeout: 30000 }); await p.waitForTimeout(900);
+    const spot = n => p.evaluate(n => { const w = world3d, v = w.toys.wall.items.find(i => i.name.includes(n)).mesh.getWorldPosition(w.camera.position.clone()).project(w.camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, n);
+    await p.mouse.move(...await spot('Bear'));
+    await p.waitForFunction(() => document.querySelector('#tip').textContent === 'Go inside Bear', null, { timeout: 5000 });
+    await p.mouse.click(...await spot('fixes')); await p.waitForFunction(() => document.querySelector('#d-skills').open, null, { timeout: 5000 });
+    await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+    await p.mouse.click(...await spot('Bear')); await reach(p, 3);
+    assert.deepEqual(p.errors, []);
+    return p;
+  },
   async 'sound is off, a click turns it on, and it is remembered'() {
     const p = await open();
     await p.waitForFunction(() => document.body.classList.contains('desk'), null, { timeout: 60000 });

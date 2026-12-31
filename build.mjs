@@ -60,7 +60,7 @@ const index = `${head(site.title, '', 'site')}<script type="application/ld+json"
 <script type="importmap">{"imports":{"three":"./engine/vendor/three.module.min.js"}}</script>
 <script>document.documentElement.classList.add('js')</script>
 ${[['wide', '(min-width:760px) and (min-aspect-ratio:187/100)'], ['desk', '(min-width:760px) and (max-aspect-ratio:187/100)'], ['phone', '(max-width:759px)']].map(([n, when]) => `<link rel="preload" href="engine/assets/still_${n}.webp" as="image" media="${when}" fetchpriority="high">`).join('\n')}
-${['vendor/three.module.min.js', 'vendor/GLTFLoader.js', 'js/world.js', 'js/barrel.js', 'js/dslr.js', 'js/desk.js', 'js/chapters.js', 'js/lens.js', 'js/surfaces.js'].map(f => `<link rel="modulepreload" href="engine/${f}">`).join('\n')}
+${['vendor/three.module.min.js', 'vendor/GLTFLoader.js', 'js/world.js', 'js/barrel.js', 'js/board.js', 'js/dslr.js', 'js/desk.js', 'js/chapters.js', 'js/lens.js', 'js/surfaces.js'].map(f => `<link rel="modulepreload" href="engine/${f}">`).join('\n')}
 </head>
 <body>
 <div id="still" aria-hidden="true"></div>
@@ -78,15 +78,13 @@ ${chapter(8, `<h2 id="h-contact" class="story">${esc(me.contact)}</h2><p class="
 </main>
 <div id="hud" aria-hidden="true">
   <i class="corner"></i><i class="corner"></i><i class="corner"></i><i class="corner"></i>
-  <div class="af">${'<i></i>'.repeat(9)}</div>
-  <p class="rec"><b>REC</b> <span data-hud="tc">00:00:00:00</span></p>
-  <p class="read"><span data-hud="shutter">1/125</span><span data-hud="f">f/2.8</span><span><small>ISO</small> <b data-hud="iso">800</b></span><span data-hud="focal">50 mm</span><span data-hud="dist">0.45 m</span></p>
-  <div class="ev"><b>+</b><i></i><b>−</b></div>
 </div>
 <div id="toys" role="group" aria-label="Use the camera">
   <button class="spot big" id="spot-lens"><span>Open the camera</span></button>
   <button class="spot" id="spot-shutter"><span>Take a photo</span></button>
   <button class="spot" id="spot-dial"><span>Change the light</span></button>
+  <button class="spot" id="spot-board"><span>See the board</span></button>
+  <button class="spot" id="spot-mug"><span>Coffee</span></button>
   <button class="spot" id="spot-photos"><span>Open the photos</span></button>
   <div id="turn"><span>Drag to turn</span><button id="left" aria-label="Turn left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h9a6 6 0 1 1 0 11h-3"/></svg></button><button id="right" aria-label="Turn right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4 4-4 4M20 9h-9a6 6 0 1 0 0 11h3"/></svg></button><button id="up" aria-label="View from higher"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5M6 11l6-6 6 6"/></svg></button><button id="down" aria-label="View from lower"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M6 13l6 6 6-6"/></svg></button><button id="out" aria-label="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><button id="in" aria-label="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button></div>
 </div>
