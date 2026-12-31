@@ -31,7 +31,7 @@ const ROOM = {
   intro: { at: B(-0.26, -1.16, 1.15), look: B(0.34, 0.12, 0.905), shift: [0.15, 0], rise: 0.23 },
   door: { at: B(0.34, 0.03, 0.94), look: B(0.34, 0.6, 0.94), shift: [0, 0], rise: 0 },
   work: { at: B(-0.34, -0.60, 1.52), look: B(-0.325, -0.06, 0.76), shift: [0.17, 0], rise: 0.22, cards: true },
-  study: { at: B(0.30, -0.78, 1.50), look: B(0.42, 1.5, 1.42), shift: [-0.21, 0], rise: 0.20, cards: true } /* the board on the wall */,
+  study: { at: B(0.30, -1.02, 1.50), look: B(0.42, 1.5, 1.42), shift: [-0.245, 0], rise: 0.20, cards: true } /* the board on the wall */,
   night: { at: B(-0.22, -1.06, 1.12), look: B(0.34, 0.12, 0.905), shift: [0.16, 0], rise: 0.19 },
 };
 // The walk round the camera while the intro scrolls: angle round it, angle from above, distance, how far
@@ -203,6 +203,8 @@ export async function start(state) {
     roomKey.color.copy(a.key.color).lerp(b.key.color, f);
     roomKey.intensity = mix(a.key.power, b.key.power, f);
     roomKey.position.copy(a.key.from).normalize().lerp(b.key.from.clone().normalize(), f).multiplyScalar(2.4).add(MACHINE);
+    const dark = smooth((time - 1.05) / 0.75); // the neon is for the evening; set before the reflections are taken
+    neons.forEach(o => { o.visible = dark > 0.01; o.material.color.copy(o.userData.tint ||= o.material.color.clone()).multiplyScalar(dark); });
     // the reflections are taken again when the light has come to rest, or now and then while it changes
     const gap = Math.abs(time - roomEnvTime), rested = time === timeBefore;
     timeBefore = time;
@@ -222,8 +224,6 @@ export async function start(state) {
     u.hazeAmount.value = 0.012;
     u.lift.value.fromArray(a.lift).lerp(V(...b.lift), f);
     u.gain.value.fromArray(a.gain).lerp(V(...b.gain), f);
-    const dark = smooth((time - 1.05) / 0.75); // the neon is for the evening
-    neons.forEach(o => { o.visible = dark > 0.01; o.material.color.copy(o.userData.tint ||= o.material.color.clone()).multiplyScalar(dark); });
     halo.material.color.copy(CYAN).multiplyScalar(5 * dark).add(HALO);
     cam.neon.forEach(o => (o.material.emissiveIntensity = 0.25 + 4.75 * dark));
     rims.forEach(l => (l.intensity = l.userData.power * mix(0.02, 1, dark)));
@@ -808,7 +808,7 @@ export async function start(state) {
     u.lit.value = 1 - night;
     u.veil.value.copy(PAPER).lerp(INK, night);
     if (dim !== night > 0.5) document.body.classList.toggle('dim', dim = night > 0.5); // light words on a dark scene, dark words on a light one
-    u.words.value = 1 - 0.9 * smooth(view.tube * 1.5);
+    u.words.value = (1 - 0.9 * smooth(view.tube * 1.5)) * (portrait() ? 1 + 1.8 * smooth(2 - 2 * Math.abs(position - 6.75)) : 1); // on a phone the camera stands behind the words of these two chapters
     const flown = Math.min(1, camera.position.distanceTo(wasAt) / Math.max(dt, 0.004) / 16);
     wasAt.copy(camera.position);
     speed += ((view.inRoom && !opening.on ? flown * 2 : flown) * (far ? 0 : 1) - speed) * (1 - Math.exp(-dt * 6));
@@ -876,6 +876,8 @@ export async function start(state) {
   await renderer.compileAsync(room, camera).catch(() => {});
   if (!query.has('still')) requestAnimationFrame(frame);
   draw(1 / 60);
+  [roomEnvTime, envTaken] = [-1, -9]; // the first frame has set every lamp: take the reflections again, now with the right light
+  draw(1 / 60);
   document.body.classList.add('ready');
 
   // the rest arrives in the background, nearest chapter first
@@ -886,7 +888,7 @@ export async function start(state) {
     for (const part of ['room', 'desk']) for (const n of ['gold', 'night']) roomMaps[part].push(await texture(`engine/assets/${part}_${n}.webp`));
     for (const part of roomModel.children) part.traverse(o => { const m = o.material?.userData.maps; if (m) [, m.map1.value, m.map2.value] = roomMaps[part.name]; });
     world.lit = true;
-    roomEnvTime = -1;
+    if (roomLight.mixA.value > 0) roomEnvTime = -1; // the morning needs none of the new maps
     for (const i of [0, 1, 2, 3, 4]) { await quiet(); await need(i); }
     dirty = true;
     world.complete = true;

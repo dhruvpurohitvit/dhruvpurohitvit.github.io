@@ -39,7 +39,7 @@ const note = (color, lines, w = 480, h = 330) => paint(w, h, g => {
 /** One string between two pins. `along` runs from 0 to 1, so that the middle can swing. */
 function string(a, b) {
   const middle = a.clone().add(b).multiplyScalar(0.5).add(V(0, -0.018 - 0.03 * a.distanceTo(b), 0.012));
-  const g = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, middle, b), 20, 0.0019, 5);
+  const g = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, middle, b), 20, 0.0027, 5);
   const along = new Float32Array(g.attributes.position.count);
   for (let i = 0; i < along.length; i++) along[i] = Math.floor(i / 6) / 20;
   g.setAttribute('along', new THREE.BufferAttribute(along, 1));
@@ -134,14 +134,14 @@ export async function board({ room, profile, faces, state, open, wake }) {
       for (let k = 0; k < 5; k++) { const a = k * 1.2566 + random() * 0.7, d = r * (0.6 + random() * 0.6); g.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d); }
       g.fill();
     }
-    g.fillStyle = '#2a2520'; g.textAlign = 'center'; g.font = `700 150px ${HAND}`; g.fillText(profile.person.name.split(' ')[0], w / 2, h * 0.66);
-    g.strokeStyle = '#c8553d'; g.lineWidth = 8; g.lineCap = 'round'; g.beginPath(); g.moveTo(w / 2 - 120, h * 0.76); g.quadraticCurveTo(w / 2, h * 0.83, w / 2 + 130, h * 0.74); g.stroke();
+    g.fillStyle = '#2a2520'; g.textAlign = 'center'; g.font = `700 118px ${HAND}`; g.fillText(profile.person.name.split(' ')[0], w / 2, h * 0.66);
+    g.strokeStyle = '#c8553d'; g.lineWidth = 8; g.lineCap = 'round'; g.beginPath(); g.moveTo(w / 2 - 96, h * 0.74); g.quadraticCurveTo(w / 2, h * 0.83, w / 2 + 104, h * 0.72); g.stroke();
   });
   glaze.wrapS = THREE.RepeatWrapping;
   const turned = (points, material) => { const o = new THREE.Mesh(new THREE.LatheGeometry(points.map(p => new THREE.Vector2(...p)), 56), material); o.castShadow = true; mug.add(o); return o; };
   const china = new THREE.MeshPhysicalMaterial({ color: 0xefe6d6, roughness: 0.28, clearcoat: 0.6, clearcoatRoughness: 0.15 });
   const side = new THREE.Mesh(new THREE.CylinderGeometry(0.0430, 0.0430, 0.078, 56, 1, true), new THREE.MeshPhysicalMaterial({ map: glaze, roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.15 }));
-  side.position.y = 0.053; side.rotation.y = Math.PI - 0.42; side.castShadow = true; mug.add(side);
+  side.position.y = 0.053; side.rotation.y = Math.PI - 0.72; side.castShadow = true; mug.add(side);
   turned([[0, 0.004], [0.030, 0.004], [0.036, 0.006], [0.043, 0.014]], china);
   turned([[0.043, 0.092], [0.0424, 0.0955], [0.0405, 0.0955], [0.0392, 0.092], [0.0388, 0.02], [0, 0.016]], china).material.side = THREE.DoubleSide;
   const handle = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.0058, 12, 32, Math.PI * 1.12), china);

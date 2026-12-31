@@ -110,7 +110,7 @@ export class Lens {
         c = mix(c, c * c * (3. - 2. * c), .35 * neon);
         c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, saturation);
         float shade = low > .5 ? smoothstep(.62, .12, uv0.y) * mix(.80, .90, lit) : mix(smoothstep(.60, .06, uv0.x), smoothstep(.40, .94, uv0.x), side) * mix(.84, .92, lit);
-        c = mix(c, veil, shade * words);
+        c = mix(c, veil, min(shade * words, .95));
         c = mix(c, mix(vec3(.035, .075, .10) + vec3(.10, .15, .18) * ice, vec3(.74, .80, .83) + vec3(.20, .17, .15) * ice, lit), grow);
         gl_FragColor = vec4(c, 1.);
       }`, {

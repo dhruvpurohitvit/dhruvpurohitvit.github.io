@@ -214,8 +214,11 @@ const checks = {
     for (const [name, stop] of Object.entries(stops)) {
       if (!(await touring(p))) await p.click('#play');
       assert(await touring(p), `${name}: could not start`);
+      // counted from the moment the page gets the input: without a graphics card a frame alone can take a second
+      await p.evaluate(() => { window.stopped = new Promise(done => { for (const e of ['pointerdown', 'keydown', 'wheel']) addEventListener(e, () => setTimeout(() => done(!document.querySelector('#play').textContent.includes('Pause'))), { once: true, passive: true }); }); });
       await stop();
-      await p.waitForFunction(() => !document.querySelector('#play').textContent.includes('Pause'), null, { timeout: 1000 });
+      assert(await p.evaluate(() => Promise.race([window.stopped, new Promise(r => setTimeout(r, 8000, false))])), `${name}: the tour went on`);
+      await p.waitForTimeout(300); assert(!(await touring(p)), `${name}: the tour started again`);
     }
     return p;
   },
@@ -241,8 +244,9 @@ const checks = {
 };
 const tour = async () => {
   const p = await open();
+  await p.waitForFunction(() => document.querySelector('#play').textContent.includes('Pause'), null, { timeout: 60000 });
   const seen = [];
-  const end = Date.now() + 115000;
+  const end = Date.now() + 115000; // from the start of the tour: loading takes long without a graphics card
   while (Date.now() < end && !(seen.at(-1) === 9 && !(await touring(p)))) {
     const n = await current(p);
     if (n !== seen.at(-1)) { seen.push(n); console.log(`  chapter ${n} at ${((Date.now() - end) / 1000 + 115).toFixed(1)} s`); }

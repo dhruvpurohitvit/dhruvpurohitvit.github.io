@@ -187,7 +187,7 @@ let rideTop = -9; // where the tour itself put the page
 let ride = -1, rideTime = 0, rideBefore = 0;
 function glide(ms) {
   requestAnimationFrame(glide);
-  const dt = Math.min(0.1, (ms - rideBefore) / 1000);
+  const dt = Math.min(0.3, (ms - rideBefore) / 1000); // keeps real time down to about 3 frames a second
   rideBefore = ms;
   if (!touring || calm || document.hidden || $('dialog[open]')) { ride = -1; return; }
   if (ride < 0) {
