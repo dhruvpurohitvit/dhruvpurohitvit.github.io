@@ -36,13 +36,18 @@ const ROOM = {
 // The walk round the camera while the intro scrolls: angle round it, angle from above, distance, how far
 // the lens is pulled apart, and how far in front of the body the view looks.
 const WALK = [
-  { t: 0, turn: -0.44, tilt: 1.42, far: 1.08, open: 0, ahead: 0.06, shift: 0.17, rise: 0.0 },
-  { t: 0.24, turn: -1.22, tilt: 1.36, far: 1.08, open: 0, ahead: 0.06, shift: 0.20, rise: 0.0 },
-  { t: 0.46, turn: -3.06, tilt: 1.36, far: 0.90, open: 0, ahead: -0.06, shift: -0.19, rise: 0.0 },
-  { t: 0.62, turn: -4.15, tilt: 0.52, far: 0.94, open: 0.15, ahead: 0.03, shift: 0.02, rise: 0.0 },
+  { t: 0, turn: -0.44, tilt: 1.44, far: 1.08, open: 0, ahead: 0.06, shift: 0.17, rise: 0.0 },
+  { t: 0.24, turn: -1.22, tilt: 0.86, far: 1.16, open: 0, ahead: 0.06, shift: 0.20, rise: 0.0 },
+  { t: 0.46, turn: -3.06, tilt: 1.50, far: 0.90, open: 0, ahead: -0.06, shift: -0.19, rise: 0.0 },
+  { t: 0.62, turn: -4.15, tilt: 0.40, far: 1.04, open: 0.15, ahead: 0.03, shift: 0.02, rise: 0.0 },
   { t: 0.82, turn: -4.98, tilt: 1.34, far: 1.22, open: 1, ahead: 0.25, shift: 0.13, rise: 0.0 },
   { t: 1, turn: -6.16, tilt: 1.47, far: 1.30, open: 1, ahead: 0.16, shift: 0.02, rise: 0.0 },
 ];
+// One timeline (0 to 1) opens the camera. Scrolling scrubs it and a click plays it, so both give the same pose.
+const HOLD_AT = 0.55, DIVE_AT = 0.72, RAIL = [0.60, 0.84];
+const timeline = (orbit, position) => position > 0 ? DIVE_AT + (1 - DIVE_AT) * clamp(position / 0.5)
+  : orbit < RAIL[1] ? HOLD_AT * clamp((orbit - RAIL[0]) / (RAIL[1] - RAIL[0])) : HOLD_AT + (DIVE_AT - HOLD_AT) * clamp((orbit - RAIL[1]) / (1 - RAIL[1]));
+const OPEN_SECONDS = 2.6;
 const CYAN = color(0.10, 0.72, 1), AMBER = color(1, 0.42, 0.10), RED = color(1, 0.05, 0.16);
 const PITCH = 11.5; // distance between two rooms inside
 const STAND = V(-0.35, 2.3, 4.6);
@@ -201,7 +206,7 @@ export async function start(state) {
       old?.dispose();
     }
     const u = lens.look;
-    u.exposure.value = Math.exp(mix(Math.log(a.exposure), Math.log(b.exposure), f)) * (1 + 1.6 * toys.flash);
+    u.exposure.value = Math.exp(mix(Math.log(a.exposure), Math.log(b.exposure), f)) * (1 + 1.6 * Math.max(toys.flash, flashed));
     u.haze.value.copy(haze.setRGB(...a.haze)).lerp(haze.setRGB(...b.haze), f);
     u.hazeAmount.value = 0.012;
     u.lift.value.fromArray(a.lift).lerp(V(...b.lift), f);
@@ -322,6 +327,13 @@ export async function start(state) {
   dust.renderOrder = 9;
   inside.add(dust);
 
+  // the same dust floats round the camera on the desk: near, middle and far layers that slide past each other
+  const motes = new THREE.Points(dustGeometry, dust.material.clone());
+  motes.material.vertexShader = dust.material.vertexShader.replace('vec3(mix(-3.5, 4., p.x), mix(.3, 4.4, p.y), mix(-3.6, 3.6, p.z))', 'vec3(mix(-1.1, 1.8, p.x), mix(.8, 2.1, p.y), mix(-1.2, 1.3, p.z))').replace('.06 * sin', '.02 * sin').replace('smoothstep(.6, 1.6, -v.z)', 'smoothstep(.12, .5, -v.z)');
+  motes.frustumCulled = false;
+  motes.renderOrder = 9;
+  room.add(motes);
+
   // ================================================================ camera path
   let W = 0, H = 0;
   function resize() {
@@ -337,6 +349,7 @@ export async function start(state) {
     for (const l of [key, roomKey]) if (l.shadow.mapSize.x !== q.shadow) { l.shadow.mapSize.setScalar(q.shadow); l.shadow.map?.dispose(); l.shadow.map = null; }
     dustGeometry.setDrawRange(0, q.dust);
     dust.material.uniforms.size.value = 11 * (H * ratio) / 900;
+    motes.material.uniforms.size.value = 2.6 * (H * ratio) / 900;
     if (!mirror) [roomLight, ...places.filter(Boolean).map(p => p.uniforms)].forEach(u => (u.mirrorOn.value = 0));
   }
   const portrait = () => W < 760;
@@ -351,7 +364,7 @@ export async function start(state) {
     return new THREE.CatmullRomCurve3(pts, false, 'centripetal');
   });
   const entry = new THREE.CatmullRomCurve3([V(-2.5, 1.95, 6.4), V(-2.0, 2.0, 5.6), stand(0)], false, 'centripetal');
-  const view = { shiftX: 0, shiftY: 0, fade: 1, inRoom: true, focus: 2, time: 0, open: 0 };
+  const view = { shiftX: 0, shiftY: 0, fade: 1, inRoom: true, focus: 2, time: 0, open: 0, frost: 0 };
 
   function setView(from, qFrom, to, qTo, f) {
     camera.position.lerpVectors(from, to, f);
@@ -371,14 +384,30 @@ export async function start(state) {
     view.focus = mix(depth(a), depth(b), f);
   }
   /** The walk round the camera: from the scroll, plus what the hand adds. `near` fades the hand out on the way in. */
-  const pivot = V(), stop = {};
-  function walk(o, near) {
+  const pivot = V(), stop = {}, goal = {};
+  const along = (o, out) => {
     const n = Math.max(1, WALK.findIndex(k => k.t >= o)), a = WALK[n - 1], b = WALK[n];
     const g = clamp((o - a.t) / (b.t - a.t)), e = mix(g, smooth(g), 0.6);
-    for (const key in a) stop[key] = mix(a[key], b[key], e);
+    for (const key in a) out[key] = mix(a[key], b[key], e);
+    return out;
+  };
+  /** lift: -1 low over the desk, 1 high above it. The way up is a parabola: the higher, the further back. */
+  function walk(o, near) {
+    along(o, stop);
+    let hand = near, yaw = toys.yaw;
+    if (opening.on && T < HOLD_AT) { // from wherever the visitor stands to the side view of the open lens, the short way round
+      const e = smooth(T / HOLD_AT);
+      along(RAIL[1], goal);
+      yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+      const from = stop.turn + yaw * near;
+      goal.turn += Math.round((from - goal.turn) / (2 * Math.PI)) * 2 * Math.PI;
+      stop.turn = from; yaw = 0;
+      for (const key in stop) stop[key] = mix(stop[key], goal[key], e);
+      hand = near * (1 - e);
+    } else if (opening.on) hand = 0;
     pivot.copy(MOUNT).add(V(0, -0.012, stop.ahead));
-    const radius = stop.far * mix(1, toys.zoom, near) * (portrait() ? 1.15 : 1);
-    arm.setFromSpherical(spin.set(1, clamp(stop.tilt - toys.pitch * near, 0.36, 1.53), stop.turn + toys.yaw * near));
+    const radius = stop.far * mix(1, toys.zoom, hand) * (portrait() ? 1.15 : 1) * (1 + 0.24 * lift * lift * near);
+    arm.setFromSpherical(spin.set(1, clamp(stop.tilt - toys.pitch * hand - (lift > 0 ? 0.78 : 0.30) * lift * near, 0.2, 1.64), stop.turn + yaw * hand));
     let reach = radius;
     for (const [axis, side] of [['x', 0], ['x', 1], ['z', 0], ['z', 1]]) {
       const wall = side ? Math.max(BOX[0][axis], BOX[1][axis]) : Math.min(BOX[0][axis], BOX[1][axis]);
@@ -386,12 +415,68 @@ export async function start(state) {
       if (k > 0) reach = Math.min(reach, k);
     }
     camera.position.copy(pivot).addScaledVector(arm, reach);
+    camera.position.y = Math.max(camera.position.y, 0.815); // never through the desk
     facing(camera.quaternion, camera.position, pivot);
     view.widen = Math.min(1.7, radius / reach);
     view.shiftX = stop.shift;
     view.shiftY = 0.20;
     view.focus = Math.max(0.2, reach - 0.1);
-    view.apart = stop.open;
+  }
+
+  // ---- the opening ----
+  const opening = { on: false, dir: 1, t: 0, to: 1, since: 0, hold: -1 };
+  let T = 0, lift = 0, trauma = 0, flashed = 0, ringAge = 9;
+  /** A click plays the timeline; a second one turns it round at any moment. */
+  state.open = (to = 1) => {
+    state.takeOver();
+    if (opening.on) { opening.dir = -opening.dir; return; }
+    if (state.calm || state.position > 0.001 || position > 0.02) return state.go(to);
+    Object.assign(opening, { on: true, dir: 1, to, t: timeline(orbit, 0), since: performance.now(), hold: -1 });
+  };
+  state.opening = () => opening.on;
+  state.shut = () => { if (opening.on) opening.dir = -1; };
+  addEventListener('click', e => { if (opening.on && performance.now() - opening.since > 250 && !e.target.closest('button, a, dialog')) state.open(); });
+  addEventListener('wheel', e => { if (opening.on && !e.ctrlKey) { e.preventDefault(); opening.dir = e.deltaY < 0 ? -1 : 1; } }, { passive: false });
+  // five glass elements name the five projects while the lens is apart
+  const cells = document.createElement('div');
+  cells.id = 'cells';
+  document.body.append(cells);
+  const tags = profile.projects.map((p, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = p.name; b.setAttribute('aria-label', `Go inside ${p.name}`);
+    b.addEventListener('pointerenter', () => (opening.hold = i));
+    b.addEventListener('pointerleave', () => (opening.hold = -1));
+    b.addEventListener('focus', () => (opening.hold = i));
+    b.addEventListener('blur', () => (opening.hold = -1));
+    b.addEventListener('click', () => { opening.hold = -1; if (opening.on) { opening.to = i + 1; opening.dir = 1; } else state.go(i + 1); });
+    cells.append(b);
+    return b;
+  });
+  const spotOf = V();
+  function label() {
+    const seen = view.inRoom ? smooth((T - 0.46) / 0.08) * (1 - smooth((T - 0.66) / 0.07)) : 0;
+    cells.style.visibility = seen > 0.01 ? 'visible' : 'hidden';
+    if (seen <= 0.01) { if (opening.hold >= 0) opening.hold = -1; return; }
+    cells.style.opacity = seen.toFixed(3);
+    tags.forEach((b, i) => {
+      cam.elements[i].getWorldPosition(spotOf).add(V(0, i % 2 ? -0.056 : 0.056, 0)).project(camera);
+      b.className = i % 2 ? 'low' : '';
+      b.style.transform = `translate(${((spotOf.x + 1) / 2 * W).toFixed(1)}px, ${((1 - spotOf.y) / 2 * H).toFixed(1)}px)`;
+    });
+  }
+  function play(dt) {
+    if (opening.on && state.position > 0.001) opening.on = false; // a key or a button chose another way
+    if (opening.on) {
+      const was = opening.t, slow = was > HOLD_AT && was < DIVE_AT ? (opening.hold >= 0 && opening.dir > 0 ? 0 : 0.5) : 1;
+      opening.t = clamp(was + opening.dir * dt * slow / OPEN_SECONDS);
+      if (was < 0.15 && opening.t >= 0.15) { flashed = 1; trauma = 1; ringAge = 0; }
+      if (opening.dir < 0 && opening.t === 0) { opening.on = false; trauma = 0.35; } // snaps shut with a click
+      if (opening.t >= 1) { opening.on = false; position = 0.5001; state.arrive(opening.to); }
+    }
+    flashed *= Math.exp(-dt * 9);
+    trauma = Math.max(0, trauma - dt / 0.36);
+    ringAge += dt;
+    T = opening.on ? opening.t : position < 0.5 ? timeline(orbit, position) : 0;
   }
 
   let drift = 2, daylight = 2;
@@ -399,9 +484,10 @@ export async function start(state) {
   let orbit = state.orbit, arc = state.arc;
   const goAt = V(), goTurn = new THREE.Quaternion();
   function pose(p, time) {
-    view.apart = 0;
     view.close = 0;
+    if (opening.on && T > DIVE_AT) p = (T - DIVE_AT) / (1 - DIVE_AT) * 0.4999;
     const i = Math.min(8, Math.floor(p)), f = p - i;
+    view.frost = p > 0 && p < 1 ? (p < 0.5 ? smooth((p - 0.36) / 0.13) : 1 - smooth((p - 0.51) / 0.17)) : 0;
     view.fade = 1;
     view.blur = 0;
     view.open = 0;
@@ -412,7 +498,7 @@ export async function start(state) {
       if (p < 0.5) {
         const g = f / 0.5;
         view.near = 1 - smooth(g * 2.4);
-        walk(orbit, view.near);
+        walk(opening.on ? (T < HOLD_AT ? orbit : RAIL[1] + (1 - RAIL[1]) * clamp((T - HOLD_AT) / (DIVE_AT - HOLD_AT))) : orbit, view.near);
         if (g > 0) { // straight through the glass
           const e = smooth(g) * 0.45 + g * g * 0.55;
           goAt.copy(ROOM.door.at); goTurn.copy(facing(q1, ROOM.door.at, ROOM.door.look));
@@ -425,7 +511,6 @@ export async function start(state) {
           view.focus = Math.max(0.12, camera.position.z - MOUNT.z);
           view.widen = 1;
         }
-        view.fade = 1 - smooth((g - 0.86) / 0.13);
         view.open = smooth(g * 2);
         view.time = daylight;
       } else if (p < last + 1) {
@@ -462,7 +547,6 @@ export async function start(state) {
       facing(q1, stand(0), look);
       camera.position.copy(at);
       camera.quaternion.slerpQuaternions(q0, q1, e);
-      view.fade = smooth(g / 0.3);
       view.k = 0; view.next = 0; view.mixNext = 0;
       view.wide = INSIDE[0].wide;
     } else {
@@ -489,8 +573,19 @@ export async function start(state) {
         const c0 = V(CX, 1.6, CZ - PITCH * k), before = camera.position.clone();
         arm.copy(camera.position).sub(c0).applyAxisAngle(V(0, 1, 0), (k % 2 ? 0.52 : -0.44) * bend).multiplyScalar(1 - 0.10 * bend);
         camera.position.copy(c0).add(arm);
-        camera.position.y += 0.35 * bend;
+        camera.position.y += (k % 2 ? -0.95 : 1.25) * bend; // one room is climbed, the next one is walked low
         facing(q0, before, a); facing(q1, camera.position, V(mix(a.x, CX, 0.6), a.y, a.z));
+        camera.quaternion.premultiply(q0.invert().premultiply(q1));
+      }
+      // the hand climbs or sinks round the mechanism, on the same kind of bowl as at the desk
+      const n = e < 0.5 ? k : k + 1, room3 = (1 - smooth(Math.min(e, 1 - e) * 4.5)) * (out && e > 0.5 ? 0 : 1) * (1 - (places[k]?.mechanism.shot?.close || 0));
+      if (Math.abs(lift) * room3 > 0.001) {
+        const l = lift * room3, c0 = V(CX, 1.6, CZ - PITCH * n), before = camera.position.clone();
+        arm.copy(before).sub(c0);
+        const flat = Math.hypot(arm.x, arm.z), a1 = clamp(Math.atan2(arm.y, flat) + l * (l > 0 ? 0.50 : 0.34), -0.28, 0.72), r = arm.length();
+        arm.set(arm.x / flat * Math.cos(a1), Math.sin(a1), arm.z / flat * Math.cos(a1)).multiplyScalar(r);
+        camera.position.copy(c0).add(arm);
+        facing(q0, before, c0); facing(q1, camera.position, c0);
         camera.quaternion.premultiply(q0.invert().premultiply(q1));
       }
       // Bear moves the camera from panel to panel
@@ -522,7 +617,7 @@ export async function start(state) {
   let position = state.position, now = 0, times = [], spent = 0, slowFor = 0, fastFor = 0, best = tier;
   const mixSpec = (a, b, t, get) => new THREE.Vector3(...get(a)).lerp(new THREE.Vector3(...get(b)), t);
 
-  function draw(dt) {
+  function draw(dt, real = 0) { // real: the opening keeps its 2.6 s on a slow device too
     now += dt;
     const e = state.calm ? 1 : 1 - Math.exp(-dt * 4.2);
     // a long jump is a cut through black, not a race through every room
@@ -543,8 +638,11 @@ export async function start(state) {
     if (Math.abs(state.position - position) < 0.0004) position = state.position;
     eased.x += (pointer.x - eased.x) * (1 - Math.exp(-dt * 3));
     eased.y += (pointer.y - eased.y) * (1 - Math.exp(-dt * 3));
-    const goal = toys.time === null ? drift : toys.time;
-    daylight = state.calm || query.has('still') ? goal : toys.time === null ? daylight + (goal - daylight) * Math.min(1, dt * 2) : daylight + clamp(goal - daylight, -dt * 1.1, dt * 1.1);
+    const hour = toys.time === null ? drift : toys.time;
+    daylight = state.calm || query.has('still') ? hour : toys.time === null ? daylight + (hour - daylight) * Math.min(1, dt * 2) : daylight + clamp(hour - daylight, -dt * 1.1, dt * 1.1);
+    const reach = -eased.y; // a hand near the edge goes further than one near the middle
+    state.lift = lift = state.calm ? 0 : clamp(0.45 * reach + 0.55 * reach * reach * reach, -1, 1);
+    play(real || dt);
     toys.now = daylight;
     toys.move(dt, now, view.near ?? 1);
     toys.orbit = orbit;
@@ -556,6 +654,10 @@ export async function start(state) {
       const s = view.inRoom ? 0.012 * view.fade * (view.near ?? 1) : 0.15;
       camera.position.x += s * (Math.sin(now * 0.31) + eased.x * 0.9);
       camera.position.y += s * (0.6 * Math.sin(now * 0.23 + 1) - eased.y * 0.5);
+    }
+    if (trauma > 0 && !state.calm) { // the shutter kicks the hand that holds the view
+      const s = trauma * trauma * 0.007;
+      camera.rotateX(s * Math.sin(now * 91)); camera.rotateY(s * Math.sin(now * 77 + 2)); camera.rotateZ(s * 0.6 * Math.sin(now * 63 + 4));
     }
     const aspect = W / H;
     // keep about the same width of the scene in view, also on a tall phone
@@ -574,6 +676,9 @@ export async function start(state) {
     const u = lens.look;
     u.time.value = now;
     u.fade.value = view.fade * cut;
+    u.frost.value = view.frost;
+    u.ring.value.set(0.5 + view.shiftX, 0.55, ringAge * 1.5, ringAge < 0.9 ? 0.02 * (1 - ringAge / 0.9) : 0);
+    u.reach.value = view.inRoom ? 0.035 : 0.32;
     u.focus.value = view.focus;
     const small = lens.height / 900;
     u.maxBlur.value = mix(8, 15, view.blur || 0) * small;
@@ -597,10 +702,16 @@ export async function start(state) {
     let scene, uniforms, level;
     if (view.inRoom) {
       setRoomTime(view.time, eased.x);
-      cam.explode(view.apart);
-      cam.iris.set(clamp(0.42 + 0.3 * Math.sin(now * 0.7) * (1 - view.open) + view.open + view.apart * 0.5));
+      cam.pose(T, state.calm ? 0 : now, opening.hold, dt);
+      const lean = smooth(T / 0.12) * (1 - smooth((T - 0.14) / 0.06)); // it settles before it opens
+      machine.position.y = MOUNT.y - 0.004 * lean;
+      machine.rotation.x = -0.035 * lean;
+      if (lean) { neons.forEach(o => o.material.color.multiplyScalar(1 - 0.25 * lean)); rims.forEach(l => (l.intensity *= 1 - 0.25 * lean)); }
+      motes.material.uniforms.time.value = now + (ringAge < 2 ? 14 * (1 - Math.exp(-ringAge * 2)) * Math.exp(-ringAge * 2) : 0);
+      motes.material.uniforms.tint.value.setRGB(0.5, 0.75, 1).multiplyScalar(0.10 / u.exposure.value);
+      cam.iris.set(clamp(0.42 + 0.3 * Math.sin(now * 0.7) * (1 - view.open) + view.open + smooth((T - 0.18) / 0.3) * 0.5 - 0.7 * lean));
       cam.rings.forEach((o, i) => (o.rotation.z = (i ? 1 : -1) * (0.5 * orbit * 6 + view.open * 1.4)));
-      cam.elements.forEach((o, i) => (o.rotation.z = 0.25 * now * view.apart * (i % 2 ? 1 : -1)));
+      cam.elements.forEach((o, i) => (o.rotation.z = 0.25 * now * smooth((T - 0.3) / 0.25) * (i % 2 ? 1 : -1)));
       const shown = Math.floor(now / 2.2) % profile.projects.length;
       if (shown !== screen) cam.setScreen(screen = shown);
       [scene, uniforms, level] = [room, roomLight, 0.76];
@@ -629,7 +740,9 @@ export async function start(state) {
 
     u.low.value = portrait() ? 1 : 0;
     u.side.value = clamp(0.5 - view.shiftX * 3.2);
-    state.place?.(position, arc, orbit, dt);
+    label();
+    const shownAt = opening.on ? Math.max(position, 0.5 * smooth(T / 0.3)) : position; // the words step aside for the opening
+    state.place?.(shownAt, arc, orbit, dt);
     state.hud?.update({ position, chapter: state.chapter, focus: view.focus * (view.inRoom ? 1 : 0.6), aperture: view.inRoom ? 0.42 + 0.3 * Math.sin(now * 0.7) : 0.7, fov: camera.fov, time: now, calm: state.calm });
     renderer.info.reset();
     if (mirror && uniforms) mirror.render(renderer, scene, camera, uniforms, level);
@@ -646,7 +759,7 @@ export async function start(state) {
     const still = state.calm && orbit === state.orbit && Math.abs(state.position - position) < 0.0004 && cut === 1 && !dirty && !toys.busy;
     if (still) return;
     dirty = false;
-    draw(dt);
+    draw(dt, Math.min(0.3, real / 1000));
     if (fixedTier || !real) return;
     // the middle value of about a second of frames, so that a single hitch does not count
     times.push(real);
@@ -663,7 +776,7 @@ export async function start(state) {
     times = [];
     spent = 0;
   }
-  const world = { toys, get tier() { return tier; }, info: renderer.info, draw, need, places, get position() { return position; }, setDrift: v => (drift = v), snap() { position = state.position; orbit = state.orbit; arc = state.arc; cut = 1; cutting = false; }, jump(p) { state.position = position = p; cut = 1; cutting = false; }, frame: 0 };
+  const world = { toys, opening, camera, cam, get T() { return T; }, get lift() { return lift; },  get tier() { return tier; }, info: renderer.info, draw, need, places, get position() { return position; }, setDrift: v => (drift = v), snap() { position = state.position; orbit = state.orbit; arc = state.arc; cut = 1; cutting = false; }, jump(p) { state.position = position = p; cut = 1; cutting = false; }, frame: 0 };
   window.world3d = world;
 
   addEventListener('resize', () => { resize(); dirty = true; });

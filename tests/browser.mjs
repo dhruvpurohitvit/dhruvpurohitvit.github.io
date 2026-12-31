@@ -74,6 +74,54 @@ const checks = {
     assert.deepEqual(p.errors, []);
     return p;
   },
+  async 'the opening: play, turn round, close, open again, arrive; click and scroll give one pose'() {
+    const p = await open();
+    await p.waitForFunction(() => document.body.classList.contains('desk'), null, { timeout: 60000 });
+    const until = (f, timeout = 30000) => p.waitForFunction(f, null, { timeout, polling: 30 });
+    await p.keyboard.press('Enter');
+    await until(() => world3d.T > 0.3);
+    await p.keyboard.press('Escape');
+    await until(() => !world3d.opening.on && world3d.T === 0);
+    assert.equal(await p.evaluate(() => scrollY), 0);
+    // the same moment of the timeline, once played and once scrolled
+    const poses = await p.evaluate(() => {
+      const w = world3d, out = [], read = () => [...w.cam.barrel.children.map(o => o.position.z), w.cam.barrel.rotation.z, w.cam.dial.position.y];
+      const still = Math.sin; Math.sin = x => 0; // without the slow breath
+      const hold = [document.getElementById('intro') || document.querySelector('.chapter')][0];
+      for (const [t, f] of [[0, 0], [0.275, 0.72], [0.55, 0.84], [0.635, 0.92], [0.72, 1]]) {
+        w.opening.on = true; w.opening.dir = 0; w.opening.t = t; w.draw(0.001); const a = read();
+        w.opening.on = false; scrollTo({ top: hold.offsetTop + hold.offsetHeight * 0.78 * f, behavior: 'instant' }); dispatchEvent(new Event('scroll'));
+        w.snap(); w.draw(0.001); out.push([t, w.T, Math.max(...read().map((v, i) => Math.abs(v - a[i])))]);
+      }
+      Math.sin = still; scrollTo({ top: 0, behavior: 'instant' }); dispatchEvent(new Event('scroll')); w.snap();
+      return out;
+    });
+    for (const [t, scrolled, gap] of poses) assert(Math.abs(t - scrolled) < 0.004 && gap < 0.002, `t ${t}: scroll gives ${scrolled}, parts differ by ${gap}`);
+    await p.waitForTimeout(400);
+    await p.$eval('#spot-lens', b => b.click());
+    await until(() => world3d.T > 0.2);
+    assert(!(await touring(p)));
+    await p.mouse.click(700, 330); // a click anywhere turns it round
+    await until(() => world3d.opening.dir === -1 || !world3d.opening.on);
+    await until(() => !world3d.opening.on);
+    await p.$eval('#spot-lens', b => b.click());
+    await reach(p, 2);
+    assert.deepEqual(p.errors, []);
+    return p;
+  },
+  async 'up and down: the pointer, the hand and the buttons change the height of the view'() {
+    const p = await open();
+    await p.waitForFunction(() => document.body.classList.contains('desk'), null, { timeout: 60000 });
+    const height = () => p.evaluate(() => world3d.camera.position.y);
+    await p.mouse.move(600, 4); await p.waitForFunction(() => world3d.lift > 0.8, null, { timeout: 15000 }); const high = await height();
+    await p.mouse.move(600, 636); await p.waitForFunction(() => world3d.lift < -0.8, null, { timeout: 15000 }); const low = await height();
+    assert(high - low > 0.35, `${low} to ${high}`); assert(low > 0.8, 'the view went through the desk');
+    await p.mouse.move(600, 320);
+    await p.click('#up', { force: true }); await p.waitForFunction(() => world3d.toys.pitch > 0.25, null, { timeout: 15000 });
+    await p.waitForFunction(() => Math.abs(world3d.toys.pitch) < 0.05, null, { timeout: 40000 }); // left alone, it comes back
+    assert.deepEqual(p.errors, []);
+    return p;
+  },
   async 'scrolling past the end leads back to the beginning, and up from the beginning to the end'() {
     const p = await open();
     await p.waitForFunction(() => window.world3d, null, { timeout: 60000 });

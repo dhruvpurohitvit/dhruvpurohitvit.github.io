@@ -25,7 +25,34 @@ export class Lens {
       void main(){ vec3 c = vec3(0.);
         for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) c += texture2D(src, uv0 + vec2(x, y) * px).rgb * (x == 0 ? 2. : 1.) * (y == 0 ? 2. : 1.);
         gl_FragColor = vec4(c / 16. * .85, 1.); }`, { src: { value: null }, px: { value: new THREE.Vector2() } }, { blending: THREE.AdditiveBlending, transparent: true });
+    // soft dark in corners and under edges, at half size, from the depth alone
+    const DEPTH = 'float z(vec2 u){ float d = texture2D(depth, u).x; return near * far / (far - d * (far - near)); }';
+    this.corner = pass(`varying vec2 uv0; uniform sampler2D depth; uniform vec2 px, slope; uniform float near, far, reach; ${DEPTH}
+      vec3 at(vec2 u){ float d = z(u); return vec3((u * 2. - 1.) * slope * d, -d); }
+      void main(){
+        vec3 p = at(uv0);
+        if (-p.z > far * .9) { gl_FragColor = vec4(1.); return; }
+        vec3 r = at(uv0 + vec2(px.x, 0.)) - p, l = p - at(uv0 - vec2(px.x, 0.)), t = at(uv0 + vec2(0., px.y)) - p, b = p - at(uv0 - vec2(0., px.y));
+        vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(t.z) < abs(b.z) ? t : b));
+        vec2 cell = mod(floor(gl_FragCoord.xy), 4.);
+        float turn = (cell.x * 4. + cell.y) * 2.39996, sum = 0., size = min(reach / (slope.y * 2. * -p.z), .14);
+        for (int i = 0; i < 14; i++) {
+          float k = (float(i) + .5) / 14., a = float(i) * 2.39996 + turn;
+          vec3 v = at(uv0 + vec2(cos(a) * slope.y / slope.x, sin(a)) * k * size) - p;
+          float d = dot(v, v);
+          sum += max(0., dot(v, n) / sqrt(d + 1e-8) - .12) * smoothstep(reach * reach * 2., 0., d);
+        }
+        gl_FragColor = vec4(vec3(pow(clamp(1. - sum / 14. * 2.3, 0., 1.), 1.3)), 1.);
+      }`, { depth: { value: null }, px: { value: new THREE.Vector2() }, slope: { value: new THREE.Vector2() }, near: { value: 0 }, far: { value: 0 }, reach: { value: 0.035 } });
+    this.soften = pass(`varying vec2 uv0; uniform sampler2D src, depth; uniform vec2 px; uniform float near, far; ${DEPTH}
+      void main(){ float d0 = z(uv0), s = 0., w = 0.;
+        for (int x = 0; x < 4; x++) for (int y = 0; y < 4; y++) { vec2 u = uv0 + (vec2(x, y) - 1.5) * px; float k = smoothstep(.04, 0., abs(z(u) - d0) / d0) + .001; s += texture2D(src, u).r * k; w += k; }
+        gl_FragColor = vec4(vec3(s / w), 1.); }`, { src: { value: null }, depth: { value: null }, px: this.corner.uniforms.px, near: this.corner.uniforms.near, far: this.corner.uniforms.far });
     this.final = pass(`varying vec2 uv0;
+      uniform sampler2D dim; uniform vec4 ring; uniform float frost;
+      float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+        vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1., 0.), vec2(127.1, 311.7)), dot(i + vec2(0., 1.), vec2(127.1, 311.7)), dot(i + 1., vec2(127.1, 311.7)))) * 43758.5453);
+        return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
       uniform sampler2D src, glow, depth; uniform vec2 px; uniform float near, far, focus, aperture, maxBlur, exposure, hazeAmount, bloom, saturation; uniform vec3 haze, lift, gain; uniform float neon, side, low;
       float z(vec2 u){ float d = texture2D(depth, u).x; return near * far / (far - d * (far - near)); }
       float coc(float d){ return clamp(aperture * abs(d - focus) / max(d, .001), 0., maxBlur); }
@@ -36,21 +63,35 @@ export class Lens {
         c = a * (c / .6); c = (c * (c + .0245786) - .000090537) / (c * (.983729 * c + .4329510) + .238081); return clamp(b * c, 0., 1.);
       }
       void main(){
-        float d0 = z(uv0);
+        vec2 wide = vec2(px.y / px.x, 1.), uv1 = uv0;
+        if (ring.w > 0.) { vec2 o = (uv0 - ring.xy) * wide; float r = length(o), k = (r - ring.z) * 14.; uv1 += o / max(r, .001) / wide * ring.w * exp(-k * k); } // the shutter's wave bends the picture
+        float ice = 0., grow = 0.;
+        if (frost > 0.) { // ice grows from the edge of the glass inwards
+          vec2 s = uv0 * wide * 7.;
+          float a = n2(s + n2(s * 2.3) * 2.2), b = n2(s * 5. + a * 4.);
+          ice = abs(a - .5) * 1.3 + b * .5;
+          grow = smoothstep(0., .35, frost * 1.75 - (1. - length(uv0 - .5) * 1.1) - ice * .4 + .05);
+          grow = max(grow, smoothstep(.85, 1., frost));
+          uv1 += (vec2(a, b) - .5) * .09 * grow;
+        }
+        float d0 = z(uv1);
         vec2 q = uv0 - .5, ca = q * dot(q, q) * .009 * neon; // the edge of the glass splits colour a little
-        vec3 c = min(vec3(texture2D(src, uv0 - ca).r, texture2D(src, uv0).g, texture2D(src, uv0 + ca).b), vec3(30.));
+        vec3 c = min(vec3(texture2D(src, uv1 - ca).r, texture2D(src, uv1).g, texture2D(src, uv1 + ca).b), vec3(30.));
         #ifdef BLUR
           float r0 = coc(d0), total = 1.;
           float turn = hash(gl_FragCoord.xy) * 6.283;
           for (int i = 1; i < 30; i++) {
             float k = sqrt(float(i) / 30.), a = float(i) * 2.39996 + turn;
-            vec2 at = uv0 + vec2(cos(a), sin(a)) * k * maxBlur * px;
+            vec2 at = uv1 + vec2(cos(a), sin(a)) * k * maxBlur * px;
             float d = z(at), r = coc(d);
             if (d > d0) r = min(r, r0 * 1.5); // a sharp thing in front does not collect the blur behind it
             float w = smoothstep(k * maxBlur - 1., k * maxBlur + .5, r);
             c += min(texture2D(src, at).rgb, vec3(30.)) * w; total += w;
           }
           c /= total;
+        #endif
+        #ifdef BLUR
+          c *= mix(texture2D(dim, uv1).r, 1., smoothstep(.25, 1.6, dot(c, vec3(.3333)) * exposure)); // lamps stay bright
         #endif
         c = mix(c, haze, 1. - exp(-min(d0, 60.) * hazeAmount));
         c += texture2D(glow, uv0).rgb * bloom;
@@ -70,8 +111,10 @@ export class Lens {
         c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, saturation);
         float shade = low > .5 ? smoothstep(.62, .12, uv0.y) * .80 : mix(smoothstep(.60, .06, uv0.x), smoothstep(.40, .94, uv0.x), side) * .84;
         c = mix(c, vec3(.012, .022, .038), shade);
+        c = mix(c, vec3(.035, .075, .10) + vec3(.10, .15, .18) * ice, grow);
         gl_FragColor = vec4(c, 1.);
       }`, {
+      dim: { value: null }, ring: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, frost: { value: 0 }, reach: this.corner.uniforms.reach,
       side: { value: 0 }, low: { value: 0 }, src: { value: null }, glow: { value: null }, depth: { value: null }, px: { value: new THREE.Vector2() }, near: { value: 0.1 }, far: { value: 60 }, focus: { value: 3 }, aperture: { value: 20 }, maxBlur: { value: 10 },
       exposure: { value: 1 }, haze: { value: new THREE.Color() }, hazeAmount: { value: 0 }, time: { value: 0 }, bloom: { value: 0.09 }, neon: { value: 1 }, fade: { value: 1 }, saturation: { value: 1 },
       lift: { value: new THREE.Vector3() }, gain: { value: new THREE.Vector3(1, 1, 1) },
@@ -106,6 +149,9 @@ export class Lens {
     this.graded?.dispose();
     this.graded = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false });
     this.targets = glow ? Array.from({ length: LEVELS }, (_, i) => new THREE.WebGLRenderTarget(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1)), { type: THREE.HalfFloatType, depthBuffer: false })) : [];
+    this.dim?.forEach(t => t.dispose());
+    this.dim = blur ? [0, 1].map(() => new THREE.WebGLRenderTarget(w >> 1, h >> 1, { depthBuffer: false })) : null;
+    this.corner.uniforms.px.value.set(2 / w, 2 / h);
     this.final.defines = { ...(blur && { BLUR: 1 }), ...(glow && { GLOW: 1 }) };
     this.final.needsUpdate = true;
     this.look.px.value.set(1 / w, 1 / h);
@@ -145,6 +191,16 @@ export class Lens {
     u.glow.value = t[0]?.texture || null;
     u.near.value = camera.near;
     u.far.value = camera.far;
+    if (this.dim) {
+      const c = this.corner.uniforms, s = this.soften.uniforms, e = camera.projectionMatrix.elements;
+      c.near.value = camera.near; c.far.value = camera.far;
+      c.slope.value.set(1 / e[0], 1 / e[5]);
+      c.depth.value = s.depth.value = this.main.depthTexture;
+      this.draw(this.corner, this.dim[0]);
+      s.src.value = this.dim[0].texture;
+      this.draw(this.soften, this.dim[1]);
+      u.dim.value = this.dim[1].texture;
+    }
     this.draw(this.final, this.graded);
     this.edges.uniforms.src.value = this.graded.texture;
     this.draw(this.edges, null);

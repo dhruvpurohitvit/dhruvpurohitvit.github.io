@@ -93,7 +93,8 @@ export async function desk({ room, cam: body, profile, state, wake, lens }) {
     yaw: 0, pitch: 0, zoom: 1, time: null, now: 0, focus: null, flash: 0, busy: false, touched: false, barrel, orbit: 0,
   };
   const want = { yaw: 0, pitch: 0, zoom: 1 };
-  let spin = 0, held = -1, from = null, clock = 0, leaving = 0, next = 0, press = 9, dialWant = 0, inView = false, over = null, wait = 0;
+  const LOW = -0.35, HIGH = 1.05; // how far the hand can tip the view; behind that it pulls back like rubber
+  let spin = 0, tip = 0, rest = 0, held = -1, from = null, clock = 0, leaving = 0, next = 0, press = 9, dialWant = 0, inView = false, over = null, wait = 0;
   const pose = { p: V(0, 0, 0), q: new THREE.Quaternion() }, start = { p: V(0, 0, 0), q: new THREE.Quaternion() };
 
   function show(i, source) {
@@ -124,13 +125,16 @@ export async function desk({ room, cam: body, profile, state, wake, lens }) {
     $say.textContent = ['Morning', 'Golden hour', 'Night'][me.time];
     wake();
   };
-  const turn = (a, z = 1) => { me.touched = true; want.yaw += a; want.zoom = clamp(want.zoom * z, 0.42, 1.12); wake(); };
+  const turn = (a, z = 1) => { me.touched = true; rest = 0; want.yaw += a; want.zoom = clamp(want.zoom * z, 0.42, 1.12); wake(); };
+
+  const tilt = a => { me.touched = true; rest = 0; want.pitch = clamp(want.pitch + a, LOW, HIGH); wake(); };
+  me.nudge = key => ({ ArrowLeft: () => turn(-0.35), ArrowRight: () => turn(0.35), ArrowUp: () => tilt(0.25), ArrowDown: () => tilt(-0.25) })[key]();
 
   // ---- controls on the page ----
   const $ = s => document.querySelector(s);
   const $say = $('#say'), $go = $('#held [data-go]'), box = $('#toys'), $held = $('#held');
   const spots = [
-    { el: $('#spot-lens'), at: LENS.clone().add(V(0, 0, 0.01)), run: () => state.go(1) },
+    { el: $('#spot-lens'), at: LENS.clone().add(V(0, 0, 0.01)), run: () => state.open(1) },
     { el: $('#spot-shutter'), at: placeOf(body.shutter).add(V(0, 0.008, 0)), run: () => { me.touched = true; shoot(); } },
     { el: $('#spot-dial'), at: placeOf(dial).add(V(0, 0.02, 0)), run: setDial },
     { el: $('#spot-photos'), at: B(0.60, -0.285, 0.735), run: () => show(held < 0 ? next : (held + 1) % names.length, 'desk') },
@@ -138,6 +142,8 @@ export async function desk({ room, cam: body, profile, state, wake, lens }) {
   spots.forEach(s => s.el.addEventListener('click', s.run));
   $('#left').addEventListener('click', () => turn(-0.6));
   $('#right').addEventListener('click', () => turn(0.6));
+  $('#up').addEventListener('click', () => tilt(0.35));
+  $('#down').addEventListener('click', () => tilt(-0.35));
   $('#in').addEventListener('click', () => turn(0, 0.78));
   $('#out').addEventListener('click', () => turn(0, 1.28));
   $go.addEventListener('click', () => { const i = held; putBack(); state.go(i + 1); });
@@ -155,9 +161,10 @@ export async function desk({ room, cam: body, profile, state, wake, lens }) {
     for (let o = h?.object; o; o = o.parent) {
       const kind = o.userData.kind || '';
       if (o === loose) return { name: `Go inside ${names[held]}`, run: () => $go.click() };
-      if (o === barrel) return { name: 'Go inside', run: () => state.go(1) };
+      if (o === barrel) return { name: 'Open the camera', run: () => state.open(1) };
       if (o === dial) return { name: 'Change the light', run: setDial };
       if (o === body.shutter) return { name: 'Take a photo', run: spots[1].run };
+      if (o === body.group) return { name: 'Open the camera', run: () => state.open(1) };
       if (/^print\d/.test(kind)) return { name: names[+kind[5]], run: () => show(+kind[5], 'desk') };
       if (/^card\d/.test(kind)) return { name: profile.cards[+kind[4]].lines[0], run: () => state.go(profile.cards[+kind[4]].chapter) };
     }
@@ -166,7 +173,7 @@ export async function desk({ room, cam: body, profile, state, wake, lens }) {
   addEventListener('pointerdown', e => {
     if (!mine(e) || e.button > 0) return;
     fingers.set(e.pointerId, [e.clientX, e.clientY]);
-    moved = 0; gap = 0; spin = 0; stamp = e.timeStamp;
+    moved = 0; gap = 0; spin = 0; tip = 0; stamp = e.timeStamp;
   });
   addEventListener('pointermove', e => {
     const was = fingers.get(e.pointerId);
@@ -184,16 +191,17 @@ export async function desk({ room, cam: body, profile, state, wake, lens }) {
     } else if (moved > 6) {
       const a = -dx * 4.4 / Math.max(innerWidth, 700);
       turn(a);
-      const v = a * 1000 / Math.max(8, e.timeStamp - stamp);
+      const past = want.pitch < LOW ? LOW - want.pitch : Math.max(0, want.pitch - HIGH), b = dy * 2.6 / innerHeight / (1 + past * 14);
+      const ms = Math.max(8, e.timeStamp - stamp), v = a * 1000 / ms;
       stamp = e.timeStamp;
-      spin = clamp(spin * 0.6 + v * 0.4, -2, 2); // how fast it keeps turning after the hand lets go
-      want.pitch = clamp(want.pitch + dy * 1.6 / innerHeight, -0.26, 0.85);
+      spin = clamp(spin * 0.6 + v * 0.4, -7, 7); tip = clamp(tip * 0.6 + b * 400 / ms, -3, 3); // how fast it keeps turning after the hand lets go
+      want.pitch += b;
     }
   });
   const lift = e => {
     if (!fingers.delete(e.pointerId)) return;
-    if (e.timeStamp - stamp > 90) spin = 0; // it was held still before letting go
-    if (e.type === 'pointerup' && moved <= 6) { me.touched = true; const h = hit(e); if (h) h.run(); else putBack(); }
+    if (e.timeStamp - stamp > 90) spin = tip = 0; // it was held still before letting go
+    if (e.type === 'pointerup' && moved <= 6 && !state.opening()) { me.touched = true; const h = hit(e); if (h) h.run(); else putBack(); }
     wake();
   };
   addEventListener('pointerup', lift);
@@ -203,16 +211,27 @@ export async function desk({ room, cam: body, profile, state, wake, lens }) {
 
   /** Before the camera is placed. `near` is 1 at the desk and 0 at the lens. */
   me.move = (dt, now, near) => {
-    if (fingers.size === 0 && Math.abs(spin) > 0.01) { want.yaw += spin * dt; spin *= Math.exp(-dt * 3.2); }
+    if (fingers.size === 0 && Math.abs(spin) > 0.01) { want.yaw += spin * dt; spin *= Math.exp(-dt * 1.98); } // half the speed is gone after 350 ms
+    if (fingers.size === 0) {
+      if (Math.abs(tip) > 0.01) { want.pitch += tip * dt; tip *= Math.exp(-dt * 4); }
+      const inside = clamp(want.pitch, LOW, HIGH);
+      want.pitch += (inside - want.pitch) * (1 - Math.exp(-dt * 8));
+      rest += dt;
+      if (rest > 4 && Math.abs(spin) < 0.05 && !state.calm) { // left alone, it goes back to the composed picture
+        const back = Math.exp(-dt * 1.7);
+        want.yaw = Math.atan2(Math.sin(want.yaw), Math.cos(want.yaw)); me.yaw -= Math.round((me.yaw - want.yaw) / (2 * Math.PI)) * 2 * Math.PI;
+        want.yaw *= back; want.pitch *= back;
+      }
+    } else rest = 0;
     if (near < 0.98) { // on the way in, everything turns back to the front by the shortest way
       want.yaw = Math.atan2(Math.sin(want.yaw), Math.cos(want.yaw));
       if (Math.abs(me.yaw - want.yaw) > Math.PI) me.yaw = Math.atan2(Math.sin(me.yaw), Math.cos(me.yaw));
-      if (near < 0.02) want.yaw = want.pitch = me.yaw = me.pitch = spin = 0, want.zoom = me.zoom = 1;
+      if (near < 0.02) want.yaw = want.pitch = me.yaw = me.pitch = spin = tip = 0, want.zoom = me.zoom = 1;
     }
     if (fingers.size === 0 && Math.abs(state.orbit - me.orbit) > 0.004) { // scrolling takes the view back from the hand
       want.yaw = Math.atan2(Math.sin(want.yaw), Math.cos(want.yaw)) * Math.exp(-dt * 3); want.pitch *= Math.exp(-dt * 3); want.zoom += (1 - want.zoom) * (1 - Math.exp(-dt * 3));
     }
-    const k = state.calm ? 1 : 1 - Math.exp(-dt * 9);
+    const k = state.calm ? 1 : 1 - Math.exp(-dt * (fingers.size ? 45 : 9)); // held: no lag
     const sway = me.touched || state.calm ? 0 : 0.07 * Math.sin(now * 0.55) * Math.max(0, 1 - me.orbit * 12); // shows that it can be turned
     me.yaw += (want.yaw + sway - me.yaw) * k;
     me.pitch += (want.pitch - me.pitch) * k;
@@ -278,7 +297,7 @@ export async function desk({ room, cam: body, profile, state, wake, lens }) {
       const p = loose.position.clone().add(V(0, -H * 0.58, 0).applyQuaternion(cam.quaternion)).project(cam);
       $held.style.transform = `translate(${(p.x + 1) / 2 * innerWidth}px, ${(1 - p.y) / 2 * innerHeight}px) translate(-50%, 0)`;
     }
-    box.classList.toggle('quiet', (held >= 0 && !leaving) || me.orbit > 0.05);
+    box.classList.toggle('quiet', (held >= 0 && !leaving) || me.orbit > 0.05 || state.opening());
     if (me.orbit > 0.05 && held >= 0 && !leaving) putBack();
     if (inView) for (const s of spots) {
       const to = cam.position.clone().sub(s.at).normalize(), p = s.at.clone().project(cam);

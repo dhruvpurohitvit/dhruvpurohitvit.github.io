@@ -227,3 +227,13 @@ header .name,header nav{background:none;border:0;text-shadow:0 1px 10px #04070c}
   #bar{padding:0 8px var(--foot);left:0;right:0}
 }
 @media(prefers-reduced-motion:reduce){.js .chapter:last-child{height:100svh}.caret{display:none}}
+
+/* names of the projects on the open lens */
+#cells{position:fixed;inset:0;z-index:4;visibility:hidden;pointer-events:none}
+#cells button{position:absolute;left:0;top:0;margin:-84px 0 0;padding:0 11px;min-height:32px;border:0;border-left:1.5px solid var(--amber);background:#070b12c7;color:#eef4f8;font:600 15px/32px var(--tech);white-space:nowrap;pointer-events:auto;cursor:pointer;transition:background-color .2s}
+#cells button.low{margin-top:52px}
+#cells button::before{content:"";position:absolute;left:-1.5px;top:100%;width:1px;height:50px;background:linear-gradient(var(--amber),#ffb34700)}
+#cells button.low::before{top:auto;bottom:100%;transform:scaleY(-1)}
+#cells button:hover,#cells button:focus-visible{background:var(--amber);color:#160d02}
+#cells button:nth-child(3){margin-top:-126px}#cells button:nth-child(3)::before{height:92px}
+@media(max-width:760px){#cells button{font-size:13px;padding:0 7px}#cells button:nth-child(3){margin-top:-128px}#cells button:nth-child(4){margin-top:96px}}

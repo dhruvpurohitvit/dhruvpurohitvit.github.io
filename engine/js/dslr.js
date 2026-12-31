@@ -280,8 +280,31 @@ export async function dslr({ screens = [], tier = 3 } = {}) {
     lensText: text(lensText), bodyText: text(bodyText),
   };
 
+  // A cared-for object is never perfectly even: soft patches in the shine, a trace of dust on top, polish where hands go.
+  // The spread of the normals inside one pixel makes the surface rougher, so small highlights do not shimmer.
+  for (const [name, rough, dust] of [['paint', 0.11, 0.012], ['satin', 0.12, 0.010], ['leather', 0.10, 0.008], ['rubber', 0.14, 0.014], ['metal', 0.16, 0], ['steel', 0.14, 0], ['gloss', 0.10, 0.012]]) {
+    const key = `worn ${name}`;
+    mats[name].customProgramCacheKey = () => key;
+    mats[name].onBeforeCompile = (p) => {
+      p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt, vUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position; vUp = normal;');
+      p.fragmentShader = p.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vAt, vUp;
+        float h3(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        float n3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
+          return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+          float worn = n3(vAt * 60.) * .4 + n3(vAt * 210.) * .35 + n3(vAt * 900.) * .25;
+          roughnessFactor = clamp(roughnessFactor + (worn - .5) * ${rough.toFixed(3)} * 2., .04, 1.);
+          float lies = smoothstep(.55, .95, normalize(vUp).y) * smoothstep(.35, .75, worn) * ${dust.toFixed(3)};
+          diffuseColor.rgb += lies * vec3(.55, .56, .58); roughnessFactor = min(1., roughnessFactor + lies * 3.);`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          vec3 nx = dFdx(normal), ny = dFdy(normal);
+          roughnessFactor = sqrt(min(1., roughnessFactor * roughnessFactor + min(.18, .5 * (dot(nx, nx) + dot(ny, ny)))));`);
+    };
+  }
+
   const group = new THREE.Group(); group.name = 'dslr';
-  const body = new Bag(mats), neon = [];
+  const body = new Bag(mats), neon = [], screws = [];
 
   // ---------- shell ----------
   const RB = 0.011, rows = [];
@@ -318,14 +341,15 @@ export async function dslr({ screens = [], tier = 3 } = {}) {
   body.add('paint', toCreasedNormals(plate(tomb, 0.026, 0.0055, 5, 48), 0.6), M(0, 0, -0.03));
   body.add('metal', turn([[0.0585, -0.006], [0.0775, -0.006], [0.0775, 0], [0.0585, 0]], { seg }));
   body.add('steel', turn([[0.0765, -0.0055], [0.081, -0.0055], [0.0792, -0.0025], [0.0765, -0.0022]], { seg, c: 0.0004 }));
-  for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + 0.35; body.add('steel', disc(0.0028, -0.001, 0.0006, 0.0004, 18), M(Math.cos(a) * 0.0715, Math.sin(a) * 0.0715)).add('dark', box(0.0038, 0.0007, 0.0004, 0.0001, 1), M(Math.cos(a) * 0.0715, Math.sin(a) * 0.0715, 0.0006, 0, 0, a * 3)); }
+  for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + 0.35; const g = new THREE.Group(); new Bag(mats).add('steel', disc(0.0028, -0.001, 0.0006, 0.0004, 18)).add('steel', disc(0.0014, -0.009, -0.001, 0.0002, 12)).add('dark', box(0.0038, 0.0007, 0.0004, 0.0001, 1), M(0, 0, 0.0006, 0, 0, a * 3)).build(g); g.position.set(Math.cos(a) * 0.0715, Math.sin(a) * 0.0715, 0); group.add(g); screws.push(g); }
   body.add('dark', turn([[0.0585, -0.075], [0.0585, -0.05], [0.0585, -0.02], [0.0585, -0.002]].reverse(), { open: true, seg: 48 }));
   body.add('dark', turn([[0.03, -0.0745], [0.06, -0.0745]].reverse(), { open: true, seg: 48 })).add('gloss', plate(rrect(0.072, 0.05, 0.001), 0.002, 0.0003, 1), M(0, 0, -0.0755));
   // release button, function buttons
   body.add('steel', turn([[0.0095, -0.018], [0.0118, -0.018], [0.0118, -0.0125], [0.0095, -0.0125]], { seg: 40 }), M(0.1035, -0.012, 0)).add('satin', disc(0.0092, -0.018, -0.008, 0.0016), M(0.1035, -0.012, 0));
   for (const y of [-0.045, -0.066]) body.add('satin', disc(0.0052, -0.02, -0.0095, 0.0012, 28), M(-0.098, y, 0));
 
-  // ---------- pentaprism ----------
+  // ---------- pentaprism ---------- (its housing lifts off when the camera opens)
+  const hood = new Bag(mats), hoodG = new THREE.Group(); group.add(hoodG);
   const ring = ([y, hw, zf, zb, rf, rb]) => { // rounded trapezoid outline, front edge first
     const o = [], line = (x0, z0, x1, z1, n) => { for (let k = 0; k < n; k++) o.push([x0 + (x1 - x0) * k / n, y, z0 + (z1 - z0) * k / n]); };
     const turnBy = (cx, cz, r, a0, n) => { for (let k = 0; k < n; k++) { const a = a0 - k / n * Math.PI / 2; o.push([cx + r * Math.cos(a), y, cz + r * Math.sin(a)]); } };
@@ -339,17 +363,23 @@ export async function dslr({ screens = [], tier = 3 } = {}) {
   const roof = [];
   keys.forEach((k, i) => { if (i === keys.length - 1) { roof.push(ring(k)); return; } for (let q = 0; q < 4; q++) roof.push(ring(k.map((v, j) => cr((keys[i - 1] || k)[j], v, keys[i + 1][j], (keys[i + 2] || keys[i + 1])[j], q / 4)))); });
   roof.push(ring([0.1521, 0.024, -0.035, -0.086, 0.008, 0.008]), ring([0.1521, 0.0005, -0.06, -0.061, 0.0002, 0.0002]));
-  { const g = loft(roof); g.userData.wear = 0; body.add('paint', g); }
+  { const g = loft(roof); g.userData.wear = 0; hood.add('paint', g); }
   const tilt = Math.atan2(0.0039, 0.027);
-  body.add('bodyText', quad(0.088, 0.0165, ...T(1536, 0, 2048, 96)), M(0, 0.1175, 0.0040, -tilt)).add('bodyText', quad(0.07, 0.0052, ...T(1600, 110, 1984, 146)), M(0, 0.1055, 0.0058, -tilt));
+  hood.add('bodyText', quad(0.088, 0.0165, ...T(1536, 0, 2048, 96)), M(0, 0.1175, 0.0040, -tilt)).add('bodyText', quad(0.07, 0.0052, ...T(1600, 110, 1984, 146)), M(0, 0.1055, 0.0058, -tilt));
   // hot shoe
-  body.add('dark', box(0.026, 0.002, 0.028, 0.0005), M(0, 0.1525, -0.062)).add('metal', box(0.0235, 0.0012, 0.026, 0.0004), M(0, 0.1537, -0.062));
-  for (const s of [-1, 1]) body.add('metal', box(0.0018, 0.0055, 0.028, 0.0005), M(s * 0.0125, 0.1555, -0.062)).add('metal', box(0.0055, 0.0012, 0.028, 0.0004), M(s * 0.0105, 0.158, -0.062));
-  body.add('metal', box(0.0262, 0.0045, 0.0014, 0.0004), M(0, 0.155, -0.0485)); for (const [x, z] of [[0, -0.06], [-0.005, -0.069], [0, -0.069], [0.005, -0.069]]) body.add('steel', disc(0.0014, 0, 0.0008, 0.0003, 14), M(x, 0.1542, z, -Math.PI / 2));
+  hood.add('dark', box(0.026, 0.002, 0.028, 0.0005), M(0, 0.1525, -0.062)).add('metal', box(0.0235, 0.0012, 0.026, 0.0004), M(0, 0.1537, -0.062));
+  for (const s of [-1, 1]) hood.add('metal', box(0.0018, 0.0055, 0.028, 0.0005), M(s * 0.0125, 0.1555, -0.062)).add('metal', box(0.0055, 0.0012, 0.028, 0.0004), M(s * 0.0105, 0.158, -0.062));
+  hood.add('metal', box(0.0262, 0.0045, 0.0014, 0.0004), M(0, 0.155, -0.0485)); for (const [x, z] of [[0, -0.06], [-0.005, -0.069], [0, -0.069], [0.005, -0.069]]) hood.add('steel', disc(0.0014, 0, 0.0008, 0.0003, 14), M(x, 0.1542, z, -Math.PI / 2));
   // eyepiece
   const eye = rrect(0.06, 0.042, 0.012); eye.holes.push(rrect(0.036, 0.021, 0.005, 0, 0, THREE.Path));
-  body.add('rubber', toCreasedNormals(plate(eye, 0.02, 0.0045, 5, 12), 0.7), M(0, 0.1105, -0.132)).add('gloss', quad(0.04, 0.025, 0, 0, 1, 1), M(0, 0.1105, -0.122, 0, Math.PI)).add('satin', box(0.066, 0.046, 0.012, 0.005), M(0, 0.1095, -0.112));
-  body.add('steel', ribs(0.0062, 0, 0.007, 24, 0.0007), M(-0.041, 0.112, -0.1105, 0, -Math.PI / 2)).add('steel', disc(0.0056, 0, 0.0069, 0.0006, 28), M(-0.041, 0.112, -0.1105, 0, -Math.PI / 2));
+  hood.add('rubber', toCreasedNormals(plate(eye, 0.02, 0.0045, 5, 12), 0.7), M(0, 0.1105, -0.132)).add('gloss', quad(0.04, 0.025, 0, 0, 1, 1), M(0, 0.1105, -0.122, 0, Math.PI)).add('satin', box(0.066, 0.046, 0.012, 0.005), M(0, 0.1095, -0.112));
+  hood.add('steel', ribs(0.0062, 0, 0.007, 24, 0.0007), M(-0.041, 0.112, -0.1105, 0, -Math.PI / 2)).add('steel', disc(0.0056, 0, 0.0069, 0.0006, 28), M(-0.041, 0.112, -0.1105, 0, -Math.PI / 2));
+
+  hood.build(hoodG);
+  // the glass block under the housing
+  const penta = new THREE.Shape(); [[-0.034, 0], [0.03, 0], [0.034, 0.012], [0.012, 0.038], [-0.022, 0.03]].forEach(([x, y], i) => (i ? penta.lineTo(x, y) : penta.moveTo(x, y))); penta.closePath();
+  const prism = new THREE.Mesh(toCreasedNormals(plate(penta, 0.056, 0.0012, 3), 0.3), new THREE.MeshPhysicalMaterial({ color: 0x0b1a20, roughness: 0.04, metalness: 0, ior: 1.8, clearcoat: 1, clearcoatRoughness: 0.02, iridescence: 0.6, iridescenceIOR: 1.4, iridescenceThicknessRange: [300, 300], envMapIntensity: 1.8 }));
+  prism.rotation.y = -Math.PI / 2; prism.position.set(0.028, 0.0955, -0.062); prism.castShadow = true; group.add(prism);
 
   // ---------- top deck ----------
   const up = -Math.PI / 2, y0 = TOP;
@@ -495,7 +525,19 @@ export async function dslr({ screens = [], tier = 3 } = {}) {
     .map(([o, a, b]) => ({ o, home: o.position.z, a: a ?? o.position.z + o.userData.span[0], b: b ?? o.position.z + o.userData.span[1] }));
   const LONG = 0.555, START = 0.03, gap = (LONG - START - line.reduce((s, l) => s + l.b - l.a, 0)) / (line.length - 1);
   let cur = START; for (const l of line) { l.move = cur - l.a; cur += l.b - l.a + gap; }
-  const explode = (t) => { const k = smooth(0, 1, t); for (const l of line) l.o.position.z = l.home + l.move * k; };
+  // The pose is a function of the timeline alone, apart from a slow breath. The front leaves first, 45 ms apart.
+  const back2 = (x) => { x = clamp(x) - 1; return 1 + 2.25 * x * x * x + 1.25 * x * x; }; // 6% too far, then it settles
+  const homes = { dial: dial.position.y, nose: nose.position.y, prism: prism.position.y }, near = elements.map(() => 0);
+  const pose = (T, now = 0, chosen = -1, dt = 1) => {
+    const calm = smooth(0.5, 0.6, T), breath = (i) => 0.0012 * calm * Math.sin(now * 1.3 + i * 1.7);
+    barrel.rotation.z = -TAU / 6 * smooth(0.18, 0.27, T); // the bayonet lets go
+    line.forEach((l, i) => { const late = (line.length - 1 - i) * 0.0173; l.o.position.z = l.home + l.move * back2((T - 0.21 - late * 0.8) / 0.19) + breath(i); });
+    elements.forEach((o, i) => { near[i] += ((i === chosen ? 1 : 0) - near[i]) * (1 - Math.exp(-dt * 9)); o.scale.setScalar(1 + 0.16 * near[i]); });
+    screws.forEach((g, i) => { const k = smooth(0.24 + i * 0.012, 0.44 + i * 0.012, T); g.position.z = 0.026 * k + breath(i) * k; g.rotation.z = k * TAU * 5; });
+    hoodG.position.y = 0.062 * back2((T - 0.27) / 0.24) + breath(3); hoodG.rotation.x = -0.10 * smooth(0.27, 0.36, T) * (1 - smooth(0.4, 0.53, T));
+    prism.position.y = homes.prism + 0.017 * back2((T - 0.32) / 0.22) + breath(5);
+    dial.position.y = homes.dial + 0.026 * back2((T - 0.34) / 0.2) + breath(7); nose.position.y = homes.nose + 0.022 * back2((T - 0.36) / 0.19) + breath(9);
+  };
 
-  return { group, barrel, rings: [zoom, focus], elements, iris, explode, shutter, dial, flash, screen, setScreen, neon };
+  return { group, barrel, rings: [zoom, focus], elements, iris, pose, shutter, dial, flash, screen, setScreen, neon };
 }

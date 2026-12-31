@@ -52,13 +52,15 @@ function place(position, arc, orbit, step) {
     const come = clamp((d + 0.42) / 0.36), go = clamp(d / 0.3), shown = smooth(come) * (1 - smooth(go * 1.15)), walk = i ? arc * (Math.abs(d) < 0.5 ? 1 : 0) : 0;
     const style = p.style;
     if (shown < 0.004) { if (style.visibility !== 'hidden') { style.visibility = 'hidden'; style.opacity = 0; } const w = writerOf($('.story', p)); if (w) { w.count = 0; w.write(0); } return; }
+    const lift = state.lift || 0, sky = i % 2 ? -1 : 1; // words come up from below, the next ones down from above
+    const y = sky * ((1 - smooth(come)) ** 2 * 380 - go * go * 420) + (i ? sky * (0.5 - walk) * 46 : 0) + lift * 34;
     const far = (1 - smooth(come)) * -900 + go * go * 620 + (walk - 0.5) * 70;
     const turn = side * (narrow ? 0.35 : 1) * (-15 + 9 * walk + (1 - smooth(come)) * 34 - go * 62);
     const x = side * (narrow ? 0.2 : 1) * ((1 - smooth(come)) * -260 + go * go * 420);
     style.visibility = 'visible';
     style.opacity = shown.toFixed(3);
     style.transformOrigin = side < 0 ? '0 50%' : '100% 50%';
-    style.transform = `translate3d(${x.toFixed(1)}px,0,${far.toFixed(1)}px) rotateY(${turn.toFixed(2)}deg)`;
+    style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,${far.toFixed(1)}px) rotateX(${(-lift * 9 - sky * (1 - smooth(come)) * 26 + sky * go * 24).toFixed(2)}deg) rotateY(${turn.toFixed(2)}deg)`;
     const w = writerOf($('.story', p));
     if (w && come > 0.75) { w.count += dt * 46; w.write(w.count); }
   });
@@ -69,13 +71,20 @@ function place(position, arc, orbit, step) {
     b.style.visibility = shown < 0.004 ? 'hidden' : 'visible';
     b.style.opacity = shown.toFixed(3);
     b.style.transformOrigin = side < 0 ? '0 50%' : '100% 50%';
-    b.style.transform = `translateY(${narrow ? 0 : -50}%) translate3d(${(out * side * 260).toFixed(1)}px,0,${((v - 1) * 160 + out * 420).toFixed(1)}px) rotateY(${(side * (narrow ? 0.4 : 1) * (26 - 40 * v - 34 * out)).toFixed(2)}deg)`;
+    b.style.transform = `translateY(${narrow ? 0 : -50}%) translate3d(${(out * side * 260).toFixed(1)}px,${((0.5 - v) * 90 + (state.lift || 0) * 34).toFixed(1)}px,${((v - 1) * 160 + out * 420).toFixed(1)}px) rotateY(${(side * (narrow ? 0.4 : 1) * (26 - 40 * v - 34 * out)).toFixed(2)}deg)`;
     const w = writerOf($('p', b));
     w.write(clamp((v - 0.04) / 0.34) * w.text.length);
   });
   if (position > last + 0.997 && scrollY > 0) round(0);
 }
 state.place = place;
+state.takeOver = () => takeOver(); // also for a click that comes without a pointer, as from a screen reader
+/** The opening has flown into the lens: the page follows to the chapter without scrolling through the intro. */
+state.arrive = i => {
+  selfScrollUntil = performance.now() + 400;
+  scrollTo({ top: chapters[i].offsetTop + 1, behavior: 'instant' });
+  readScroll();
+};
 /** From the end to the beginning, or back. Both pictures are the same, so nobody sees the seam. */
 function round(top) {
   selfScrollUntil = performance.now() + 250;
@@ -190,6 +199,11 @@ addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey || $('dialog[open]')) return;
   if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('button, a, video')) wasTouring = touring;
   takeOver();
+  if (state.chapter === 0 && world3d()) {
+    if (e.key === 'Escape') return state.shut();
+    if (e.key === 'Enter' && !e.target.closest('button, a, video')) return state.open(1);
+    if (e.shiftKey && e.key.startsWith('Arrow')) { e.preventDefault(); return world3d().toys.nudge(e.key); }
+  }
   const moves = {
     ArrowRight: () => step(1), ArrowDown: () => step(1), PageDown: () => step(1),
     ArrowLeft: () => step(-1), ArrowUp: () => step(-1), PageUp: () => step(-1),
