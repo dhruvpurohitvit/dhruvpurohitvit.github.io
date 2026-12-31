@@ -74,6 +74,18 @@ const checks = {
     assert.deepEqual(p.errors, []);
     return p;
   },
+  async 'scrolling past the end leads back to the beginning, and up from the beginning to the end'() {
+    const p = await open();
+    await p.waitForFunction(() => window.world3d, null, { timeout: 60000 });
+    await p.keyboard.press('9'); await reach(p, 9);
+    await p.waitForFunction(() => window.world3d.position > 7.9, null, { timeout: 30000 });
+    for (let i = 0; i < 40 && (await p.evaluate(() => scrollY > 900)); i++) { await p.mouse.wheel(0, 400); await p.waitForTimeout(200); }
+    await reach(p, 1);
+    await p.evaluate(() => scrollTo({ top: 0, behavior: 'instant' })); await p.waitForTimeout(300);
+    await p.mouse.wheel(0, -200); await p.waitForFunction(() => scrollY > 5000, null, { timeout: 8000 });
+    assert.deepEqual(p.errors, []);
+    return p;
+  },
   async 'the resume downloads'() {
     const p = await open();
     const [d] = await Promise.all([p.waitForEvent('download'), p.click('header a[download]')]);

@@ -26,7 +26,7 @@ export class Lens {
         for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) c += texture2D(src, uv0 + vec2(x, y) * px).rgb * (x == 0 ? 2. : 1.) * (y == 0 ? 2. : 1.);
         gl_FragColor = vec4(c / 16. * .85, 1.); }`, { src: { value: null }, px: { value: new THREE.Vector2() } }, { blending: THREE.AdditiveBlending, transparent: true });
     this.final = pass(`varying vec2 uv0;
-      uniform sampler2D src, glow, depth; uniform vec2 px; uniform float near, far, focus, aperture, maxBlur, exposure, hazeAmount, bloom, saturation; uniform vec3 haze, lift, gain; uniform float neon;
+      uniform sampler2D src, glow, depth; uniform vec2 px; uniform float near, far, focus, aperture, maxBlur, exposure, hazeAmount, bloom, saturation; uniform vec3 haze, lift, gain; uniform float neon, side, low;
       float z(vec2 u){ float d = texture2D(depth, u).x; return near * far / (far - d * (far - near)); }
       float coc(float d){ return clamp(aperture * abs(d - focus) / max(d, .001), 0., maxBlur); }
       float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -68,9 +68,11 @@ export class Lens {
         c = mix(c, c * mix(vec3(.70, 1.0, 1.20), vec3(1.07, 1.0, .92), smoothstep(.08, .72, l)), .8 * neon); // cold shadows, warm lights
         c = mix(c, c * c * (3. - 2. * c), .35 * neon);
         c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, saturation);
+        float shade = low > .5 ? smoothstep(.62, .12, uv0.y) * .80 : mix(smoothstep(.60, .06, uv0.x), smoothstep(.40, .94, uv0.x), side) * .84;
+        c = mix(c, vec3(.012, .022, .038), shade);
         gl_FragColor = vec4(c, 1.);
       }`, {
-      src: { value: null }, glow: { value: null }, depth: { value: null }, px: { value: new THREE.Vector2() }, near: { value: 0.1 }, far: { value: 60 }, focus: { value: 3 }, aperture: { value: 20 }, maxBlur: { value: 10 },
+      side: { value: 0 }, low: { value: 0 }, src: { value: null }, glow: { value: null }, depth: { value: null }, px: { value: new THREE.Vector2() }, near: { value: 0.1 }, far: { value: 60 }, focus: { value: 3 }, aperture: { value: 20 }, maxBlur: { value: 10 },
       exposure: { value: 1 }, haze: { value: new THREE.Color() }, hazeAmount: { value: 0 }, time: { value: 0 }, bloom: { value: 0.09 }, neon: { value: 1 }, fade: { value: 1 }, saturation: { value: 1 },
       lift: { value: new THREE.Vector3() }, gain: { value: new THREE.Vector3(1, 1, 1) },
     });

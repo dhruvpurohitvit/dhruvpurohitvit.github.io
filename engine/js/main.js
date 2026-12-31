@@ -19,19 +19,86 @@ const state = { position: 0, orbit: 0, arc: 0, chapter: -1, calm, paused: false,
 let target = 0;
 let selfScrollUntil = 0;
 let touring = false;
+const world3d = () => window.world3d;
+
+// ---- words in space ----
+const panels = chapters.map(c => $('.panel', c));
+const beatsAt = [null, [0.11, 0.34], [0.35, 0.58], [0.73, 1.0]];
+const writers = $$('.story, .beat p').map(el => {
+  const text = el.textContent, seen = document.createElement('span'), rest = document.createElement('span'), caret = document.createElement('i');
+  caret.className = 'caret'; rest.className = 'rest-of';
+  if (!calm) el.replaceChildren(seen, caret, rest); // the unwritten part keeps its room, so nothing jumps
+  let was = -1;
+  const w = { el, text, count: 0, write(n) {
+    n = Math.max(0, Math.min(text.length, Math.round(n)));
+    if (calm || n === was) return;
+    was = n; seen.textContent = text.slice(0, n); rest.textContent = text.slice(n); caret.style.display = n && n < text.length ? '' : 'none';
+  } };
+  w.write(0);
+  return w;
+});
+const writerOf = el => writers.find(w => w.el === el);
+const clamp = v => Math.min(1, Math.max(0, v));
+let clockBefore = 0;
+/** Stands the words beside the camera's way. d is the way to (below 0) or past (above 0) a chapter. */
+function place(position, arc, orbit, step) {
+  const now = performance.now(), dt = step || Math.min(0.1, (now - clockBefore) / 1000), narrow = innerWidth <= 760;
+  clockBefore = now;
+  if (calm) { panels.forEach((p, i) => { const on = Math.round(position) === i; p.style.opacity = +on; p.style.visibility = on ? 'visible' : 'hidden'; }); return; }
+  panels.forEach((p, i) => {
+    const side = i % 2 ? 1 : -1;
+    let d = position - i;
+    if (i === 0) d = position > last ? position - last - 1 : d + clamp(orbit / 0.1) * 0.5;
+    const come = clamp((d + 0.42) / 0.36), go = clamp(d / 0.3), shown = smooth(come) * (1 - smooth(go * 1.15)), walk = i ? arc * (Math.abs(d) < 0.5 ? 1 : 0) : 0;
+    const style = p.style;
+    if (shown < 0.004) { if (style.visibility !== 'hidden') { style.visibility = 'hidden'; style.opacity = 0; } const w = writerOf($('.story', p)); if (w) { w.count = 0; w.write(0); } return; }
+    const far = (1 - smooth(come)) * -900 + go * go * 620 + (walk - 0.5) * 70;
+    const turn = side * (narrow ? 0.35 : 1) * (-15 + 9 * walk + (1 - smooth(come)) * 34 - go * 62);
+    const x = side * (narrow ? 0.2 : 1) * ((1 - smooth(come)) * -260 + go * go * 420);
+    style.visibility = 'visible';
+    style.opacity = shown.toFixed(3);
+    style.transformOrigin = side < 0 ? '0 50%' : '100% 50%';
+    style.transform = `translate3d(${x.toFixed(1)}px,0,${far.toFixed(1)}px) rotateY(${turn.toFixed(2)}deg)`;
+    const w = writerOf($('.story', p));
+    if (w && come > 0.75) { w.count += dt * 46; w.write(w.count); }
+  });
+  $$('.beat').forEach((b, k) => {
+    if (!beatsAt[k]) return;
+    const [from, to] = beatsAt[k], v = (orbit - from) / (to - from), out = Math.max(clamp(position / 0.22), k === 3 ? 0 : clamp((v - 0.8) / 0.2));
+    const shown = position > 1 || v <= 0 || v > 1.001 ? 0 : smooth(v / 0.12) * (1 - smooth(out)), side = k === 2 ? 1 : -1;
+    b.style.visibility = shown < 0.004 ? 'hidden' : 'visible';
+    b.style.opacity = shown.toFixed(3);
+    b.style.transformOrigin = side < 0 ? '0 50%' : '100% 50%';
+    b.style.transform = `translateY(${narrow ? 0 : -50}%) translate3d(${(out * side * 260).toFixed(1)}px,0,${((v - 1) * 160 + out * 420).toFixed(1)}px) rotateY(${(side * (narrow ? 0.4 : 1) * (26 - 40 * v - 34 * out)).toFixed(2)}deg)`;
+    const w = writerOf($('p', b));
+    w.write(clamp((v - 0.04) / 0.34) * w.text.length);
+  });
+  if (position > last + 0.997 && scrollY > 0) round(0);
+}
+state.place = place;
+/** From the end to the beginning, or back. Both pictures are the same, so nobody sees the seam. */
+function round(top) {
+  selfScrollUntil = performance.now() + 250;
+  scrollTo({ top, behavior: 'instant' });
+  readScroll();
+  world3d()?.snap();
+}
+addEventListener('wheel', e => { if (!calm && e.deltaY < 0 && scrollY <= 0 && !$('dialog[open]') && world3d()) { const h = chapters[last].offsetHeight - innerHeight; round(chapters[last].offsetTop + h * 0.86); } }, { passive: true });
+
 function readScroll() {
   const i = Math.max(0, chapters.findLastIndex(c => c.offsetTop <= scrollY + 2));
   const f = (scrollY - chapters[i].offsetTop) / chapters[i].offsetHeight;
   const stay = i ? HOLD : DIVE;
-  state.position = i === last ? last : i + smooth((f - stay) / (1 - stay));
+  if (i === last) { // after the last chapter the way leads back to the first picture, so the journey has no end
+    const room = 1 - innerHeight / chapters[i].offsetHeight;
+    state.position = calm || room <= 0.05 ? last : last + smooth((f / room - 0.4) / 0.6);
+  } else state.position = i + smooth((f - stay) / (1 - stay));
   const walk = calm ? 0 : Math.min(1, Math.max(0, f / stay));
   // a jump by button goes straight to its place, without racing through the whole walk
   if (i === 0) { if (touring || performance.now() > selfScrollUntil || f < 0.01) state.orbit = walk; } else state.arc = i === last ? 0 : walk;
   document.documentElement.style.setProperty('--pos', state.position.toFixed(3));
-  const beat = i || calm || (performance.now() < selfScrollUntil && !touring) ? 0 : walk < 0.1 ? 0 : walk < 0.33 ? 1 : walk < 0.56 ? 2 : walk < 0.72 || f > 0.83 ? -1 : 3;
-  $$('.beat').forEach(b => b.classList.toggle('on', +b.dataset.beat === beat && beat > 0));
-  $('#intro .panel').classList.toggle('away', beat !== 0);
-  const now = Math.round(state.position);
+  if (!world3d()) place(state.position, state.arc, state.orbit);
+  const now = Math.round(state.position) % (last + 1);
   if (now === state.chapter) return;
   state.chapter = now;
   chapters.forEach((c, k) => c.classList.toggle('now', k === now));
@@ -88,6 +155,7 @@ setInterval(() => {
 }, 100);
 
 // the tour is a slow scroll, so it shows exactly what a visitor sees by scrolling
+let rideTop = -9; // where the tour itself put the page
 let ride = -1, rideTime = 0, rideBefore = 0;
 function glide(ms) {
   requestAnimationFrame(glide);
@@ -101,8 +169,8 @@ function glide(ms) {
   if (ride === last) return;
   rideTime += dt / (ride ? TOUR_SECONDS : INTRO_SECONDS);
   if (rideTime >= 1) { ride++; rideTime = 0; elapsed = 0; }
-  selfScrollUntil = performance.now() + 300;
   scrollTo({ top: chapters[ride].offsetTop + chapters[ride].offsetHeight * rideTime + 1, behavior: 'instant' });
+  rideTop = scrollY;
 }
 requestAnimationFrame(glide);
 
@@ -114,7 +182,7 @@ addEventListener('wheel', takeOver, { passive: true });
 addEventListener('touchmove', takeOver, { passive: true });
 addEventListener('scroll', () => {
   readScroll();
-  if (performance.now() > selfScrollUntil) takeOver(); // for example the scrollbar
+  if (performance.now() > selfScrollUntil && !(touring && !calm && Math.abs(scrollY - rideTop) < 4)) takeOver(); // for example the scrollbar
 }, { passive: true });
 addEventListener('resize', readScroll);
 

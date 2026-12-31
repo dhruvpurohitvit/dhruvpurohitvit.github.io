@@ -30,7 +30,7 @@ const ROOM = {
   intro: { at: B(-0.26, -1.16, 1.15), look: B(0.34, 0.12, 0.905), shift: [0.15, 0], rise: 0.23 },
   door: { at: B(0.34, 0.03, 0.94), look: B(0.34, 0.6, 0.94), shift: [0, 0], rise: 0 },
   work: { at: B(-0.34, -0.60, 1.52), look: B(-0.325, -0.06, 0.76), shift: [0.17, 0], rise: 0.22, cards: true },
-  study: { at: B(0.06, -0.86, 1.62), look: B(0.05, -0.02, 0.78), shift: [0.17, 0], rise: 0.22, cards: true },
+  study: { at: B(0.06, -0.86, 1.62), look: B(0.05, -0.02, 0.78), shift: [-0.31, 0], rise: 0.22, cards: true },
   night: { at: B(-0.22, -1.06, 1.12), look: B(0.34, 0.12, 0.905), shift: [0.16, 0], rise: 0.19 },
 };
 // The walk round the camera while the intro scrolls: angle round it, angle from above, distance, how far
@@ -38,8 +38,8 @@ const ROOM = {
 const WALK = [
   { t: 0, turn: -0.44, tilt: 1.42, far: 1.08, open: 0, ahead: 0.06, shift: 0.17, rise: 0.0 },
   { t: 0.24, turn: -1.22, tilt: 1.36, far: 1.08, open: 0, ahead: 0.06, shift: 0.20, rise: 0.0 },
-  { t: 0.46, turn: -3.06, tilt: 1.36, far: 0.86, open: 0, ahead: -0.06, shift: 0.17, rise: 0.0 },
-  { t: 0.62, turn: -4.15, tilt: 0.52, far: 0.90, open: 0.15, ahead: 0.03, shift: 0.12, rise: 0.0 },
+  { t: 0.46, turn: -3.06, tilt: 1.36, far: 0.90, open: 0, ahead: -0.06, shift: -0.19, rise: 0.0 },
+  { t: 0.62, turn: -4.15, tilt: 0.52, far: 0.94, open: 0.15, ahead: 0.03, shift: 0.02, rise: 0.0 },
   { t: 0.82, turn: -4.98, tilt: 1.34, far: 1.22, open: 1, ahead: 0.25, shift: 0.13, rise: 0.0 },
   { t: 1, turn: -6.16, tilt: 1.47, far: 1.30, open: 1, ahead: 0.16, shift: 0.02, rise: 0.0 },
 ];
@@ -395,11 +395,13 @@ export async function start(state) {
   }
 
   let drift = 2, daylight = 2;
+  const k0 = k => (k % 2 ? 0.17 : -0.17); // the subject stands opposite the words
   let orbit = state.orbit, arc = state.arc;
   const goAt = V(), goTurn = new THREE.Quaternion();
   function pose(p, time) {
     view.apart = 0;
-    const i = Math.min(7, Math.floor(p)), f = p - i;
+    view.close = 0;
+    const i = Math.min(8, Math.floor(p)), f = p - i;
     view.fade = 1;
     view.blur = 0;
     view.open = 0;
@@ -435,6 +437,14 @@ export async function start(state) {
         const g = smooth(p - last - 1);
         roomPose(ROOM.work, ROOM.study, g);
         view.time = mix(1.75, 1.85, g);
+      } else if (p >= last + 3) { // round to the first picture
+        const g = smooth(p - last - 3);
+        roomPose(ROOM.night, ROOM.night, 0);
+        const from = camera.position.clone(), turn = camera.quaternion.clone(), focus = view.focus, shift = view.shiftX, rise = view.shiftY;
+        walk(0, 1);
+        camera.position.lerp(from, 1 - g); camera.quaternion.slerp(turn, 1 - g);
+        view.focus = mix(focus, view.focus, g); view.shiftX = mix(shift, view.shiftX, g); view.shiftY = mix(rise, view.shiftY, g);
+        view.time = 2;
       } else {
         const g = smooth(p - last - 2);
         roomPose(ROOM.study, ROOM.night, g);
@@ -477,7 +487,7 @@ export async function start(state) {
       const bend = smooth(arc) * (1 - smooth(e * 3)) * (phone ? 0.5 : 1);
       if (bend > 0) {
         const c0 = V(CX, 1.6, CZ - PITCH * k), before = camera.position.clone();
-        arm.copy(camera.position).sub(c0).applyAxisAngle(V(0, 1, 0), 0.46 * bend).multiplyScalar(1 - 0.10 * bend);
+        arm.copy(camera.position).sub(c0).applyAxisAngle(V(0, 1, 0), (k % 2 ? 0.52 : -0.44) * bend).multiplyScalar(1 - 0.10 * bend);
         camera.position.copy(c0).add(arm);
         camera.position.y += 0.35 * bend;
         facing(q0, before, a); facing(q1, camera.position, V(mix(a.x, CX, 0.6), a.y, a.z));
@@ -487,15 +497,18 @@ export async function start(state) {
       const s = places[k]?.mechanism.shot;
       if (s && s.close > 0) {
         const c = s.close * (1 - smooth(g * 5));
+        view.close = c;
         const target = s.focus.clone(); target.z -= PITCH * k;
-        const eye = target.clone().add(V(-0.12, 0.06, phone ? 2.45 : 3.0));
+        const eye = target.clone().add(V(-0.12, 0.06, phone ? 2.45 : 3.7));
         facing(q1, eye, target);
         view.wide = mix(view.wide, 0.5, c);
         camera.position.lerp(eye, c);
         camera.quaternion.slerp(q1, c);
       }
     }
-    view.shiftX = 0.17;
+    view.shiftX = p < 1 ? -0.17 : mix(k0(view.k), k0(view.next), smooth((f - 0.35) / 0.5));
+    if (p > last && p < last + 0.5) view.shiftX = -0.17;
+    if (view.close) view.shiftX += 0.13 * view.close;
     view.shiftY = mix(INSIDE[view.k].rise || 0.19, INSIDE[view.next].rise || 0.19, view.mixNext);
     const c = INSIDE[view.mixNext > 0.5 ? view.next : view.k];
     const centre = V(CX, 1.6, CZ + c.focus - PITCH * (view.mixNext > 0.5 ? view.next : view.k));
@@ -520,7 +533,7 @@ export async function start(state) {
     cut = clamp(cut + (cutting ? -dt : dt) * 4);
     if (cutting && cut === 0 && steady > 0.12) {
       position = state.position + (position < state.position ? -0.22 : 0.22) * (state.calm ? 0 : 1);
-      position = clamp(position, 0, 8);
+      position = clamp(position, 0, 9);
       cutting = false;
     }
     const walkEase = state.calm ? 1 : 1 - Math.exp(-dt * 5);
@@ -614,6 +627,9 @@ export async function start(state) {
       if (!places[view.next]) need(view.next);
     }
 
+    u.low.value = portrait() ? 1 : 0;
+    u.side.value = clamp(0.5 - view.shiftX * 3.2);
+    state.place?.(position, arc, orbit, dt);
     state.hud?.update({ position, chapter: state.chapter, focus: view.focus * (view.inRoom ? 1 : 0.6), aperture: view.inRoom ? 0.42 + 0.3 * Math.sin(now * 0.7) : 0.7, fov: camera.fov, time: now, calm: state.calm });
     renderer.info.reset();
     if (mirror && uniforms) mirror.render(renderer, scene, camera, uniforms, level);
