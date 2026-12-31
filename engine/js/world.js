@@ -519,7 +519,7 @@ export async function start(state) {
   const pointer = { x: 0, y: 0 }, eased = { x: 0, y: 0 };
   addEventListener('pointermove', e => { pointer.x = (e.clientX / innerWidth) * 2 - 1; pointer.y = (e.clientY / innerHeight) * 2 - 1; }, { passive: true });
   let screen = -1, cutting = false, cut = 1, steady = 0, lastWanted = -1;
-  let position = state.position, now = 0, times = [], spent = 0;
+  let position = state.position, now = 0, times = [], spent = 0, slowFor = 0, fastFor = 0, best = tier;
   const mixSpec = (a, b, t, get) => new THREE.Vector3(...get(a)).lerp(new THREE.Vector3(...get(b)), t);
 
   function draw(dt) {
@@ -653,7 +653,12 @@ export async function start(state) {
     spent += real;
     if (times.length < 45 && (spent < 2500 || times.length < 5)) return;
     const middle = times.sort((a, b) => a - b)[times.length >> 1], target = phone ? 33.4 : 16.8;
-    if (middle > target * 1.22 && tier > 0) { tier = middle > target * 4 ? 0 : tier - 1; resize(); }
+    // while rooms still load, short stops are normal: only a very slow device steps down then
+    const slow = middle > target * (world.complete ? 1.22 : 4), fast = world.complete && middle < target * 0.75;
+    slowFor = slow ? slowFor + 1 : 0;
+    fastFor = fast ? fastFor + 1 : 0;
+    if (slowFor >= 2 && tier > 0) { tier = middle > target * 4 ? 0 : tier - 1; if (world.complete) best = tier; slowFor = 0; resize(); }
+    else if (fastFor >= 3 && tier < best) { tier++; fastFor = 0; resize(); }
     world.frame = middle;
     times = [];
     spent = 0;
