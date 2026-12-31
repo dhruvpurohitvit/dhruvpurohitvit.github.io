@@ -49,8 +49,8 @@ header nav{display:flex}header nav a+a::before{content:"";position:absolute;left
 header a::after{content:"";position:absolute;left:17px;right:17px;bottom:9px;height:1.5px;background:var(--accent);transform:scaleX(0);transform-origin:left;transition:transform .3s var(--out)}
 header a:hover::after{transform:none}
 
-.chapter{height:230svh}.chapter:last-child{height:100svh}
-#intro{height:460svh;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.chapter{height:230svh;touch-action:pan-y}.chapter:last-child{height:100svh}
+#intro{height:460svh;user-select:none;-webkit-user-select:none}
 .stage{position:sticky;top:0;height:100svh;display:flex;align-items:center;padding:72px var(--edge) calc(var(--bar) + 28px);pointer-events:none}
 .panel{--c:22px;position:relative;pointer-events:auto;width:min(430px,100%);max-height:100%;overflow:auto;scrollbar-width:thin;padding:20px 26px 18px;user-select:text;-webkit-user-select:text}
 .panel[data-open]{cursor:pointer}

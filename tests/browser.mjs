@@ -183,6 +183,25 @@ const checks = {
     assert.deepEqual(p.errors, []);
     return p;
   },
+  async 'two fingers on a phone: into the camera, on to the next project, and back'() {
+    const p = await open({ viewport: { width: 412, height: 840 }, isMobile: true, hasTouch: true });
+    await p.waitForFunction(() => document.body.classList.contains('desk'), null, { timeout: 60000 });
+    const t = await p.context().newCDPSession(p);
+    const pinch = async (from, to) => {
+      const send = (type, d) => t.send('Input.dispatchTouchEvent', { type, touchPoints: d ? [{ x: 206 - d / 2, y: 260, id: 0 }, { x: 206 + d / 2, y: 260, id: 1 }] : [] });
+      await send('touchStart', from);
+      for (let i = 1; i <= 8; i++) await send('touchMove', from + (to - from) * i / 8);
+      await send('touchEnd');
+    };
+    const there = n => p.waitForFunction(n => Math.abs(world3d.position - n) < 0.01, n, { timeout: 30000 });
+    await pinch(100, 150); await p.waitForTimeout(1500); assert.equal(await current(p), 1); // a small pinch only zooms
+    await pinch(70, 350); await reach(p, 2); await there(1);
+    await pinch(100, 250); await reach(p, 3); await there(2);
+    await pinch(250, 100); await reach(p, 2); await there(1);
+    assert.equal(await p.evaluate(() => visualViewport.scale), 1); // the page itself is not enlarged
+    assert.deepEqual(p.errors, []);
+    return p;
+  },
   async 'sound is off, a click turns it on, and it is remembered'() {
     const p = await open();
     await p.waitForFunction(() => document.body.classList.contains('desk'), null, { timeout: 60000 });

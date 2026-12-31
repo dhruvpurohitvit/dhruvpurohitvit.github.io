@@ -208,6 +208,21 @@ addEventListener('pointermove', () => (idle = 0), { passive: true });
 addEventListener('pointerdown', () => { wasTouring = touring; takeOver(); }, { passive: true, capture: true });
 addEventListener('wheel', takeOver, { passive: true });
 addEventListener('touchmove', takeOver, { passive: true });
+
+// two fingers: spreading them goes one room further in, closing them goes one room back
+let pinch = null;
+const apart = ([a, b]) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+addEventListener('touchstart', e => { if (e.touches.length === 2 && !$('dialog[open]')) pinch = { from: apart(e.touches), by: 1, zoom: world3d()?.toys.zoom ?? 1 }; }, { passive: true });
+addEventListener('touchmove', e => { if (pinch && e.touches.length === 2) pinch.by = apart(e.touches) / pinch.from; }, { passive: true });
+addEventListener('touchcancel', () => (pinch = null), { passive: true });
+addEventListener('touchend', e => {
+  if (!pinch || e.touches.length) return;
+  const { by, zoom } = pinch;
+  pinch = null;
+  if (state.chapter === 0) { if (zoom / by < 0.42) world3d() ? state.open(1) : goTo(1); } // closer than the camera allows: go into the lens
+  else if (by > 1.3) step(1);
+  else if (by < 0.77) step(-1);
+}, { passive: true });
 addEventListener('scroll', () => {
   readScroll();
   if (performance.now() > selfScrollUntil && !(flight && Math.abs(scrollY - flightTop) < 4) && !(touring && !calm && Math.abs(scrollY - rideTop) < 4)) takeOver(); // for example the scrollbar
