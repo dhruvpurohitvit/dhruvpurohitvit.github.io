@@ -1,4 +1,4 @@
-// The desk: an instant camera to turn, zoom and use, photos of the projects, and cards about work and study.
+// The desk: a camera to turn, zoom and use, photos of the projects, and cards about work and study.
 import * as THREE from 'three';
 import { texture } from './surfaces.js';
 
@@ -6,13 +6,13 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const B = (x, y, z) => V(x, z, -y); // Blender has z up, three.js has y up
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const ease = t => { t = clamp(t); return t * t * (3 - 2 * t); };
-const HAND = 'Kalam, cursive', FONT = 'Instrument, "Helvetica Neue", Arial, sans-serif';
+const FONT = 'Saira, Instrument, Arial, sans-serif';
 
-// These must match tools/room.py
-export const LENS = B(0.34, 0.06, 0.94);
+// The photos must match tools/room.py
+export const MOUNT = B(0.34, 0.16, 0.94); // where the lens meets the body
+export const LENS = B(0.34, 0.0, 0.94); // the front glass
 const TOP = 0.76, W = 0.14, H = 0.168;
 const PRINTS = [[0.03, -0.165, 0.16], [0.195, -0.17, -0.09], [0.36, -0.155, 0.05], [0.535, -0.17, -0.13], [0.70, -0.16, 0.10]];
-const SLOT = B(0.34, 0.1, TOP + 0.05);
 const UP = V(0, 1, 0), RIGHT = V(1, 0, 0);
 const lying = turn => new THREE.Quaternion().setFromAxisAngle(UP, turn).multiply(new THREE.Quaternion().setFromAxisAngle(RIGHT, -Math.PI / 2));
 
@@ -27,62 +27,56 @@ function paint(w, h, draw, flipY) {
   return t;
 }
 const photo = (image, i, name, flipY) => paint(560, 672, g => {
-  g.fillStyle = '#f1ede3'; g.fillRect(0, 0, 560, 672);
+  g.fillStyle = '#0b1017'; g.fillRect(0, 0, 560, 672);
   const s = image.height;
   g.drawImage(image, s * i, 0, s, s, 36, 36, 488, 488);
-  g.fillStyle = '#2a2723'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = `700 60px ${HAND}`; g.fillText(name, 280, 604, 500);
+  g.fillStyle = '#5fe3ff'; g.fillRect(36, 566, 34, 5);
+  g.fillStyle = '#eef4f8'; g.textBaseline = 'middle';
+  g.font = `600 52px ${FONT}`; g.fillText(name, 36, 612, 410);
+  g.textAlign = 'right'; g.fillStyle = '#ffb347'; g.fillText(`0${i + 1}`, 524, 612);
 }, flipY);
 const card = ([title, ...lines]) => paint(840, 560, g => {
-  g.fillStyle = '#f6f1e4'; g.fillRect(0, 0, 840, 560);
-  g.strokeStyle = '#b9c4c9'; g.lineWidth = 2;
-  for (let y = 176; y < 540; y += 74) { g.beginPath(); g.moveTo(0, y); g.lineTo(840, y); g.stroke(); }
-  g.strokeStyle = '#d9583b'; g.beginPath(); g.moveTo(0, 126); g.lineTo(840, 126); g.stroke();
-  g.fillStyle = '#23211d'; g.font = `700 76px ${HAND}`; g.fillText(title, 48, 104, 744);
-  g.font = `400 50px ${HAND}`; lines.forEach((l, i) => g.fillText(l, 48, 236 + i * 74, 744));
+  g.fillStyle = '#0b1017'; g.fillRect(0, 0, 840, 560);
+  g.strokeStyle = '#5fe3ff'; g.lineWidth = 4;
+  for (const [x, y, a, b] of [[28, 28, 1, 1], [812, 28, -1, 1], [28, 532, 1, -1], [812, 532, -1, -1]]) { g.beginPath(); g.moveTo(x + 54 * a, y); g.lineTo(x, y); g.lineTo(x, y + 54 * b); g.stroke(); }
+  g.fillStyle = '#eef4f8'; g.font = `700 82px ${FONT}`; g.fillText(title, 64, 148, 712);
+  g.fillStyle = '#ffb347'; g.fillRect(64, 184, 90, 6);
+  g.fillStyle = '#c9d6df'; g.font = `500 48px ${FONT}`; lines.forEach((l, i) => g.fillText(l, 64, 276 + i * 72, 712));
 }, false);
 
 /** Looks for the photos and cards that lie on the desk, by material name. */
 export async function papers(profile) {
   const atlas = (await texture('content/media/photos.webp')).image;
   const looks = {};
-  profile.projects.forEach((p, i) => (looks[`print${i}`] = { color: 0xffffff, roughness: 0.32, map: photo(atlas, i, p.name, false) }));
-  profile.cards.forEach((c, i) => (looks[`card${i}`] = { color: 0xffffff, roughness: 0.9, map: card(c.lines) }));
+  profile.projects.forEach((p, i) => (looks[`print${i}`] = { glow: 0.5, color: 0xffffff, roughness: 0.32, map: photo(atlas, i, p.name, false) }));
+  profile.cards.forEach((c, i) => (looks[`card${i}`] = { glow: 0.5, color: 0xffffff, roughness: 0.9, map: card(c.lines) }));
   return looks;
 }
 
-export async function desk({ room, machine, profile, state, wake, lens }) {
+/** What the screen on the back of the camera shows: one picture per project. */
+export async function screens(profile) {
+  const atlas = (await texture('content/media/photos.webp')).image, s = atlas.height;
+  return profile.projects.map((p, i) => paint(960, 640, g => {
+    g.fillStyle = '#05080c'; g.fillRect(0, 0, 960, 640);
+    g.drawImage(atlas, s * i, s * 0.1, s, s * 0.8, 0, 0, 960, 640);
+    const fade = g.createLinearGradient(0, 380, 0, 640);
+    fade.addColorStop(0, '#05080c00'); fade.addColorStop(1, '#05080cf2');
+    g.fillStyle = fade; g.fillRect(0, 380, 960, 260);
+    g.fillStyle = '#eef4f8'; g.font = `600 66px ${FONT}`; g.fillText(p.name, 44, 560, 700);
+    g.fillStyle = '#5fe3ff'; g.font = `500 34px ${FONT}`; g.fillText('PLAYBACK', 44, 606);
+    g.textAlign = 'right'; g.fillStyle = '#ffb347'; g.fillText(`${i + 1} / ${profile.projects.length}`, 916, 606);
+  }, true));
+}
+
+export async function desk({ room, cam: body, profile, state, wake, lens }) {
   const atlas = (await texture('content/media/photos.webp')).image;
   const names = profile.projects.map(p => p.name);
-  const parts = {};
-  machine.updateMatrixWorld(true);
-  for (const o of [...machine.children]) parts[o.name.replace(/[^a-z]/g, '')] = o;
-  // the barrel turns round the middle of the lens
-  const barrel = new THREE.Group();
-  barrel.position.copy(LENS);
-  room.add(barrel);
-  barrel.updateMatrixWorld(true);
-  barrel.attach(parts.barrel);
-  barrel.attach(parts.glass);
-  const ringText = paint(1024, 1024, g => {
-    g.translate(512, 512); g.fillStyle = '#e9e2d2'; g.font = `600 47px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    const text = `${profile.person.name.toUpperCase()}   ·   PRIVATE MACHINE   ·   PUNE   ·   `, step = Math.PI * 2 / text.length;
-    [...text].forEach((c, i) => { g.save(); g.rotate(i * step - 0.62); g.fillText(c, 0, -462); g.restore(); });
-  }, true);
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.0575, 0.0692, 96), new THREE.MeshStandardMaterial({ map: ringText, transparent: true, roughness: 0.5, depthWrite: false }));
-  const uv = ring.geometry.attributes.uv, at = ring.geometry.attributes.position;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, at.getX(i) / 0.1384 + 0.5, at.getY(i) / 0.1384 + 0.5);
-  ring.position.set(0, 0, 0.0442);
-  barrel.add(ring);
-  const dial = new THREE.Group();
-  dial.position.copy(B(0.2, 0.05, 0.89));
-  room.add(dial);
-  dial.updateMatrixWorld(true);
-  dial.attach(parts.dial);
-  const buttonHome = parts.shutter.position.z;
-  const bulb = parts.flash.material;
+  const { barrel, dial } = body, bulb = body.flash.material;
+  room.updateMatrixWorld(true);
+  const placeOf = o => o.getWorldPosition(V(0, 0, 0));
+  const buttonHome = body.shutter.position.y, dialHome = dial.rotation.y;
 
-  // one loose photo: it comes out of the slot, or is picked up from the desk
+  // one loose photo: it comes out of the lens, or is picked up from the desk
   const loose = new THREE.Group();
   const front = new THREE.MeshStandardMaterial({ roughness: 0.3, emissive: 0xffffff, emissiveIntensity: 0 });
   const edge = new THREE.MeshStandardMaterial({ color: 0xe9e4d8, roughness: 0.6 });
@@ -96,7 +90,7 @@ export async function desk({ room, machine, profile, state, wake, lens }) {
   const faces = names.map((n, i) => { const t = photo(atlas, i, n, true); return t; });
 
   const me = {
-    yaw: 0, pitch: 0, zoom: 1, time: null, now: 0, focus: null, flash: 0, busy: false, touched: false, barrel,
+    yaw: 0, pitch: 0, zoom: 1, time: null, now: 0, focus: null, flash: 0, busy: false, touched: false, barrel, orbit: 0,
   };
   const want = { yaw: 0, pitch: 0, zoom: 1 };
   let spin = 0, held = -1, from = null, clock = 0, leaving = 0, next = 0, press = 9, dialWant = 0, inView = false, over = null, wait = 0;
@@ -111,7 +105,7 @@ export async function desk({ room, machine, profile, state, wake, lens }) {
     front.needsUpdate = true;
     loose.visible = true;
     const [x, y, r] = PRINTS[i];
-    if (source === 'slot') { start.p.copy(SLOT); start.q.copy(lying(0)); } else { start.p.copy(B(x, y, TOP + 0.003)); start.q.copy(lying(r)); }
+    if (source === 'lens') { start.p.copy(LENS); start.q.identity(); } else { start.p.copy(B(x, y, TOP + 0.003)); start.q.copy(lying(r)); }
     $go.textContent = `Go inside ${names[i]}`;
     $say.textContent = `Photo of ${names[i]}`;
     wake();
@@ -121,12 +115,12 @@ export async function desk({ room, machine, profile, state, wake, lens }) {
     press = 0;
     const i = next;
     next = (next + 1) % names.length;
-    show(i, 'slot');
+    show(i, 'lens');
   }
   const setDial = () => {
     me.touched = true;
-    me.time = me.time === null ? (me.now > 0.5 ? 2 : 1) : (me.time + 1) % 3;
-    dialWant = -me.time * 1.1;
+    me.time = ((me.time ?? 2) + 1) % 3;
+    dialWant += 0.7;
     $say.textContent = ['Morning', 'Golden hour', 'Night'][me.time];
     wake();
   };
@@ -136,9 +130,9 @@ export async function desk({ room, machine, profile, state, wake, lens }) {
   const $ = s => document.querySelector(s);
   const $say = $('#say'), $go = $('#held [data-go]'), box = $('#toys'), $held = $('#held');
   const spots = [
-    { el: $('#spot-lens'), at: LENS.clone().add(V(0, 0.0, 0.056)), run: () => state.go(1) },
-    { el: $('#spot-shutter'), at: B(0.48, 0.045, 0.89), run: () => { me.touched = true; shoot(); } },
-    { el: $('#spot-dial'), at: B(0.2, 0.045, 0.89), run: setDial },
+    { el: $('#spot-lens'), at: LENS.clone().add(V(0, 0, 0.01)), run: () => state.go(1) },
+    { el: $('#spot-shutter'), at: placeOf(body.shutter).add(V(0, 0.008, 0)), run: () => { me.touched = true; shoot(); } },
+    { el: $('#spot-dial'), at: placeOf(dial).add(V(0, 0.02, 0)), run: setDial },
     { el: $('#spot-photos'), at: B(0.60, -0.285, 0.735), run: () => show(held < 0 ? next : (held + 1) % names.length, 'desk') },
   ];
   spots.forEach(s => s.el.addEventListener('click', s.run));
@@ -163,7 +157,7 @@ export async function desk({ room, machine, profile, state, wake, lens }) {
       if (o === loose) return { name: `Go inside ${names[held]}`, run: () => $go.click() };
       if (o === barrel) return { name: 'Go inside', run: () => state.go(1) };
       if (o === dial) return { name: 'Change the light', run: setDial };
-      if (o === parts.shutter) return { name: 'Take a photo', run: spots[1].run };
+      if (o === body.shutter) return { name: 'Take a photo', run: spots[1].run };
       if (/^print\d/.test(kind)) return { name: names[+kind[5]], run: () => show(+kind[5], 'desk') };
       if (/^card\d/.test(kind)) return { name: profile.cards[+kind[4]].lines[0], run: () => state.go(profile.cards[+kind[4]].chapter) };
     }
@@ -215,8 +209,11 @@ export async function desk({ room, machine, profile, state, wake, lens }) {
       if (Math.abs(me.yaw - want.yaw) > Math.PI) me.yaw = Math.atan2(Math.sin(me.yaw), Math.cos(me.yaw));
       if (near < 0.02) want.yaw = want.pitch = me.yaw = me.pitch = spin = 0, want.zoom = me.zoom = 1;
     }
+    if (fingers.size === 0 && Math.abs(state.orbit - me.orbit) > 0.004) { // scrolling takes the view back from the hand
+      want.yaw = Math.atan2(Math.sin(want.yaw), Math.cos(want.yaw)) * Math.exp(-dt * 3); want.pitch *= Math.exp(-dt * 3); want.zoom += (1 - want.zoom) * (1 - Math.exp(-dt * 3));
+    }
     const k = state.calm ? 1 : 1 - Math.exp(-dt * 9);
-    const sway = me.touched || state.calm ? 0 : 0.13 * Math.sin(now * 0.55); // shows that it can be turned
+    const sway = me.touched || state.calm ? 0 : 0.07 * Math.sin(now * 0.55) * Math.max(0, 1 - me.orbit * 12); // shows that it can be turned
     me.yaw += (want.yaw + sway - me.yaw) * k;
     me.pitch += (want.pitch - me.pitch) * k;
     me.zoom += (want.zoom - me.zoom) * k;
@@ -229,22 +226,21 @@ export async function desk({ room, machine, profile, state, wake, lens }) {
     document.body.classList.toggle('desk', inView);
     if (!inView) { document.body.classList.remove('pointing', 'turning'); over = null; $('#tip').textContent = ''; if (held >= 0 && !leaving) putBack(); }
     if (near === 0 && held >= 0) { held = -1; loose.visible = false; }
-    // the tour takes a photo of the first project, and then flies into it
+    // the tour begins with a photo
     wait = state.touring && inView ? wait + dt : 0;
-    if (wait > 2 && wait - dt <= 2 && held < 0) { next = 0; shoot(); }
+    if (wait > 1.2 && wait - dt <= 1.2) press = 0; // only the flash: the view is about to move
     press += dt;
     const down = Math.max(0, 1 - Math.abs(press - 0.09) / 0.09);
-    parts.shutter.position.z = buttonHome - 0.006 * down;
+    body.shutter.position.y = buttonHome - 0.004 * down;
     me.flash = press > 0.1 && press < 1.2 ? Math.exp(-(press - 0.1) * 9) : 0;
     bulb.emissive.setScalar(1);
-    bulb.emissiveIntensity = me.flash * 60;
-    dial.rotation.z += (dialWant - dial.rotation.z) * (1 - Math.exp(-dt * 10));
+    bulb.emissiveIntensity = 0.12 + me.flash * 60;
+    dial.rotation.y += (dialHome + dialWant - dial.rotation.y) * (1 - Math.exp(-dt * 10));
 
     me.focus = null;
     if (held >= 0) {
       clock += state.calm ? 9 : dt;
-      const out = from === 'slot' ? 1.15 : 0; // seconds in the slot
-      const slide = ease((clock - 0.25) / 0.8);
+      const out = from === 'lens' ? 0.25 : 0; // after the flash
       const tan = Math.tan(cam.fov * Math.PI / 360), tall = innerWidth < 760;
       const away = H / ((tall ? 0.42 : 0.52) * 2 * tan);
       const ndc = V(tall ? 0 : 0.36, tall ? 0.16 : 0.10, 0.5).unproject(cam).sub(cam.position).normalize();
@@ -261,35 +257,36 @@ export async function desk({ room, machine, profile, state, wake, lens }) {
       } else {
         const t = ease((clock - out) / 0.85);
         const a = start.p.clone();
-        if (from === 'slot') a.z += 0.165 * slide;
         loose.position.lerpVectors(a, target, t);
         loose.position.y += 0.03 * Math.sin(Math.PI * t);
         loose.quaternion.slerpQuaternions(start.q, cam.quaternion, t);
+        loose.scale.setScalar(from === 'lens' ? Math.max(0.02, t) : 1);
         if (t > 0.5 && !state.calm) loose.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.05 * Math.sin(clock * 0.9), 0.09 * Math.sin(clock * 0.7), -0.03)));
         me.focus = [loose.position.distanceTo(cam.position), t];
       }
-      const shownBy = from === 'slot' ? ease((clock - 1.3) / 2.4) : 1; // the picture appears slowly
+      const shownBy = from === 'lens' ? ease((clock - 0.7) / 1.8) : 1; // the picture appears slowly
       veil.material.opacity = 1 - shownBy;
       veil.visible = shownBy < 0.99;
       const lit = leaving ? 1 - ease(leaving * 2) : ease((clock - out) / 0.8);
       front.emissiveIntensity = (0.10 + 0.08 * me.now) * lit / lens.look.exposure.value; // readable at night too
       sheet.castShadow = lit < 0.1;
     }
-    const holding = held >= 0 && !leaving && clock > (from === 'slot' ? 1.7 : 0.6);
+    const holding = held >= 0 && !leaving && clock > (from === 'lens' ? 1.2 : 0.6);
     $held.classList.toggle('on', holding && inView);
     document.body.classList.toggle('holding', held >= 0 && !leaving && inView);
     if (holding) {
       const p = loose.position.clone().add(V(0, -H * 0.58, 0).applyQuaternion(cam.quaternion)).project(cam);
       $held.style.transform = `translate(${(p.x + 1) / 2 * innerWidth}px, ${(1 - p.y) / 2 * innerHeight}px) translate(-50%, 0)`;
     }
-    box.classList.toggle('quiet', held >= 0 && !leaving);
+    box.classList.toggle('quiet', (held >= 0 && !leaving) || me.orbit > 0.05);
+    if (me.orbit > 0.05 && held >= 0 && !leaving) putBack();
     if (inView) for (const s of spots) {
       const to = cam.position.clone().sub(s.at).normalize(), p = s.at.clone().project(cam);
       const seen = s.el.id === 'spot-photos' ? to.z > 0 : to.z > 0.35;
       s.el.style.transform = `translate(${((p.x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - p.y) / 2 * innerHeight).toFixed(1)}px)`;
       s.el.classList.toggle('on', seen && Math.abs(p.x) < 0.98 && Math.abs(p.y) < 0.9);
     }
-    me.busy = held >= 0 || press < 1.3 || fingers.size > 0 || Math.abs(spin) > 0.01 || Math.abs(dial.rotation.z - dialWant) > 0.01;
+    me.busy = held >= 0 || press < 1.3 || fingers.size > 0 || Math.abs(spin) > 0.01 || Math.abs(dial.rotation.y - dialHome - dialWant) > 0.01;
   };
   return me;
 }

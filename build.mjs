@@ -16,7 +16,7 @@ const fixes = `<ul>${P.openSource.items.map(([where, what, url]) => `<li>${link(
 const skills = `<dl>${P.skills.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
 const row = (name, body, cls = '') => `<div${cls && ` class="${cls}"`}><dt>${name}</dt><dd>${body}</dd></div>`;
 // one shape for every project: problem, what it does, result, my part
-const points = (p, less = '') => `<dl class="points">${row('Problem', esc(p.problem), less)}${row('What it does', list(p.does), less)}${row('Result', `<strong>${esc(p.result[0])}</strong> ${esc(p.result[1])}`, 'result')}${row('My part', esc(p.part))}${row('Built with', esc(p.tools), less && `${less} tools`)}</dl>`;
+const points = p => `<dl class="points">${row('Problem', esc(p.problem))}${row('What it does', list(p.does))}${row('Result', `<strong>${esc(p.result[0])}</strong> ${esc(p.result[1])}`, 'result')}${row('My part', esc(p.part))}${row('Built with', esc(p.tools))}</dl>`;
 const teamHtml = `<h3>${esc(team.name)}</h3><p>${esc(team.line)}</p><p>${esc(team.proof)}</p><p>${link(['Code', team.link])}</p>`;
 const more = `<dl><div><dt>Education</dt><dd>${esc(me.education.title)}, ${esc(me.education.where)}, ${esc(me.education.when)}. ${esc(me.education.note)}</dd></div>${me.more.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
 const contactLinks = cls => `${link(['Email', `mailto:${me.email}`], cls)}${link(['LinkedIn', me.linkedin], cls)}${link(['GitHub', me.github], cls)}${resume('Resume (PDF)', cls)}`;
@@ -36,8 +36,8 @@ const head = (title, page, css) => `<!doctype html>
 <meta property="og:url" content="${site.url}${page}">
 <meta property="og:image" content="${site.url}content/media/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#17181a">
-<link rel="preload" href="engine/fonts/instrument-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<meta name="theme-color" content="${css === 'site' ? '#070b12' : '#17181a'}">
+<link rel="preload" href="engine/fonts/instrument-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>${css === 'site' ? '\n<link rel="preload" href="engine/fonts/saira-semi-condensed-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>' : ''}
 <link rel="stylesheet" href="engine/css/${css}.css">
 `;
 const person = JSON.stringify({
@@ -48,11 +48,17 @@ const person = JSON.stringify({
 
 const names = ['Intro', ...projects.map(p => p.name), 'Internships', 'Skills', 'Contact'];
 const ids = ['intro', ...projects.map(p => p.id), 'experience', 'skills', 'contact'];
-const chapter = (i, body) => `<section id="${ids[i]}" class="chapter" aria-labelledby="h-${ids[i]}"><div class="stage"><div class="panel"${i > 0 && i < 8 ? ` data-open="d-${ids[i]}"` : ""}>${body}</div></div></section>`;
+const two = n => String(n).padStart(2, '0');
+const count = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
+const chapter = (i, body, after = '') => `<section id="${ids[i]}" class="chapter" aria-labelledby="h-${ids[i]}"><div class="stage"><div class="panel"${i > 0 && i < 8 ? ` data-open="d-${ids[i]}"` : ''}><i class="scan" aria-hidden="true"></i><p class="idx" aria-hidden="true"><b>${two(i + 1)}</b> / ${two(names.length)}</p>${body}</div>${after}</div></section>`;
+const stat = ([big, rest], cls = '') => `<p class="stat${cls}"><strong data-decode>${esc(big)}</strong> <span>${esc(rest)}</span></p>`;
+// short lines that belong to the camera move behind the intro; main.js turns them on one at a time
+const beats = ['', `Final-year AI student, ${esc(me.place.split(',')[0])}.`, `${count[projects.length + 1]} projects. <span>All with open code.</span>`, 'Go inside. <span>Every element is a project.</span>'].map((t, i) => `<div class="beat" data-beat="${i}">${t && `<p>${t}</p>`}</div>`).join('');
 const details = (id, title, body) => `<dialog id="d-${id}" aria-labelledby="t-${id}"><div class="sheet"><form method="dialog"><button class="close" autofocus>Close</button></form><h2 id="t-${id}">${esc(title)}</h2>${body}</div></dialog>`;
 
 const index = `${head(site.title, '', 'site')}<script type="application/ld+json">${person}</script>
 <script type="importmap">{"imports":{"three":"./engine/vendor/three.module.min.js"}}</script>
+<script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
 <canvas id="world" aria-hidden="true"></canvas>
@@ -61,12 +67,19 @@ const index = `${head(site.title, '', 'site')}<script type="application/ld+json"
   <nav aria-label="Main"><a href="quick.html">Quick view</a>${resume('Resume')}<a href="#contact">Contact</a></nav>
 </header>
 <main>
-${chapter(0, `<h1 id="h-intro"><span>${esc(me.name)}</span> ${esc(me.pitch)}</h1><p>${esc(me.status)}</p><ul class="glance"><li><a href="#sovereign"><strong>${projects.length + 1}</strong> projects, all with open code</a></li><li><a href="#experience"><strong>${P.experience.length}</strong> internships, data science and analysis</a></li><li><a href="#skills"><strong>${P.openSource.items.length}</strong> open-source fixes merged</a></li></ul><p class="buttons"><button class="main" data-tour>Play tour</button>${resume('Resume (PDF)', 'button')}<a class="button rest" href="quick.html">Quick view</a></p>`)}
-${projects.map((p, i) => chapter(i + 1, `<h2 id="h-${p.id}">${esc(p.name)}</h2><p class="line">${esc(p.line)}</p>${points(p, 'rest')}<p class="buttons">${p.buttons.map((b, k) => link(b, k ? 'button' : 'button main')).join('')}<button data-open="d-${p.id}">Full details</button></p><p class="caption">${esc(p.caption)}</p>`)).join('\n')}
-${chapter(6, `<h2 id="h-experience">Internships</h2>${P.experience.map(j => `<div class="job"><h3>${esc(j.role)}</h3><p class="when"><b>${esc(j.org)}</b>, ${esc(j.place)}<br>${esc(j.when)}</p>${list(j.short)}</div>`).join('')}<p class="buttons"><button class="main" data-open="d-experience">Full details</button>${resume('Resume (PDF)', 'button')}</p>`)}
-${chapter(7, `<h2 id="h-skills">Skills and open source</h2><dl class="points">${row('Open source', `${esc(P.openSource.line)} ${P.openSource.items.map(([where, what, url]) => `${link([what, url])} in ${esc(where.split(',')[0])}`).join(', ')}.`)}${P.skills.map(([k, v]) => row(k, esc(v))).join('')}${row('Degree', `${esc(me.education.title)}, VIT Pune, ${esc(me.education.when)}. ${esc(me.education.note)}`, 'last')}</dl><p class="buttons"><button class="main" data-open="d-skills">Full details</button>${resume('Resume (PDF)', 'button')}</p>`)}
-${chapter(8, `<h2 id="h-contact">${esc(me.contact)}</h2><p><b>Looking for:</b> ${esc(me.looking)}</p><p class="buttons">${contactLinks('button').replace('class="button"', 'class="button main"')}</p><p class="caption">${esc(me.email)}</p>`)}
+${chapter(0, `<h1 id="h-intro">${esc(me.name)} <span>${esc(me.pitch)}</span></h1><p class="status">${esc(me.status)}</p><ul class="glance"><li><a href="#sovereign"><strong>${projects.length + 1}</strong> projects, open code</a></li><li><a href="#experience"><strong>${P.experience.length}</strong> data internships</a></li><li><a href="#skills"><strong>${P.openSource.items.length}</strong> open-source fixes</a></li></ul><p class="buttons"><button class="main" data-tour>Play tour</button>${resume('Resume (PDF)', 'button')}<a class="button rest" href="quick.html">Quick view</a></p>`, beats)}
+${projects.map((p, i) => chapter(i + 1, `<h2 id="h-${p.id}">${esc(p.name)}</h2><p class="line">${esc(p.line)}</p>${stat(p.result)}<div class="does">${list(p.does)}</div><p class="buttons">${p.buttons.map((b, k) => link(b, k ? 'button' : 'button main')).join('')}<button data-open="d-${p.id}">Full details</button></p><p class="caption">${esc(p.caption)}</p>`)).join('\n')}
+${chapter(6, `<h2 id="h-experience">Internships</h2>${P.experience.map(j => `<div class="job"><h3>${esc(j.role)}<span>, ${esc(j.org)}</span></h3><p class="when">${esc(j.when)}, ${esc(j.place)}</p><div class="does">${list(j.short.slice(0, 2))}</div></div>`).join('')}<p class="buttons"><button class="main" data-open="d-experience">Full details</button>${resume('Resume (PDF)', 'button')}</p>`)}
+${chapter(7, `<h2 id="h-skills">Skills and open source</h2>${stat([String(P.openSource.items.length), 'open-source fixes merged in December 2026'])}<ul class="fixes">${P.openSource.items.map(([, what, url]) => `<li>${link([what, url])}</li>`).join('')}</ul><dl class="kit">${P.skills.map(([k, v]) => row(k, esc(v.split(', ').slice(0, 7).join(', ')))).join('')}</dl><p class="buttons"><button class="main" data-open="d-skills">Full details</button>${resume('Resume (PDF)', 'button')}</p>`)}
+${chapter(8, `<h2 id="h-contact">${esc(me.contact)}</h2><p class="line">${esc(me.looking)}</p><p class="buttons">${contactLinks('button').replace('class="button"', 'class="button main"')}</p><p class="caption">${esc(me.email)}</p>`)}
 </main>
+<div id="hud" aria-hidden="true">
+  <i class="corner"></i><i class="corner"></i><i class="corner"></i><i class="corner"></i>
+  <div class="af">${'<i></i>'.repeat(9)}</div>
+  <p class="rec"><b>REC</b> <span data-hud="tc">00:00:00:00</span></p>
+  <p class="read"><span data-hud="shutter">1/125</span><span data-hud="f">f/2.8</span><span><small>ISO</small> <b data-hud="iso">800</b></span><span data-hud="focal">50 mm</span><span data-hud="dist">0.45 m</span></p>
+  <div class="ev"><b>+</b><i></i><b>−</b></div>
+</div>
 <div id="toys" role="group" aria-label="Use the camera">
   <button class="spot big" id="spot-lens"><span>Go inside</span></button>
   <button class="spot" id="spot-shutter"><span>Take a photo</span></button>
@@ -83,7 +96,7 @@ ${chapter(8, `<h2 id="h-contact">${esc(me.contact)}</h2><p><b>Looking for:</b> $
   <button id="next">Next</button>
 </div>
 <p id="now" class="sr" aria-live="polite"></p>
-${projects.map(p => details(p.id, p.name, `<p class="line">${esc(p.line)}</p>${points(p)}${p.details.length ? `<h3>Good to know</h3>${list(p.details)}` : ''}${media(p.media)}<p class="buttons">${[...p.buttons, ...p.links].map(b => link(b, 'button')).join('')}</p>`)).join('\n')}
+${projects.map(p => details(p.id, p.name, `<p class="line">${esc(p.line)}</p>${points(p)}${p.details.length ? `<h3>Good to know</h3>${list(p.details)}` : ''}${media(p.media)}<p class="caption">In the 3D scene: ${esc(p.caption)}</p><p class="buttons">${[...p.buttons, ...p.links].map(b => link(b, 'button')).join('')}</p>`)).join('\n')}
 ${details('experience', 'Internships', jobs)}
 ${details('skills', 'Skills, open source and education', `<h3>Open source</h3><p>${esc(P.openSource.line)}</p>${fixes}<h3>Skills</h3>${skills}<h3>Team project</h3>${teamHtml.replace('<h3>', '<h4>').replace('</h3>', '</h4>')}<h3>Education and more</h3>${more}`)}
 <script type="module" src="engine/js/main.js"></script>

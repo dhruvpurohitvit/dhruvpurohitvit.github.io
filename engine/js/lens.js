@@ -26,7 +26,7 @@ export class Lens {
         for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) c += texture2D(src, uv0 + vec2(x, y) * px).rgb * (x == 0 ? 2. : 1.) * (y == 0 ? 2. : 1.);
         gl_FragColor = vec4(c / 16. * .85, 1.); }`, { src: { value: null }, px: { value: new THREE.Vector2() } }, { blending: THREE.AdditiveBlending, transparent: true });
     this.final = pass(`varying vec2 uv0;
-      uniform sampler2D src, glow, depth; uniform vec2 px; uniform float near, far, focus, aperture, maxBlur, exposure, hazeAmount, bloom, saturation; uniform vec3 haze, lift, gain;
+      uniform sampler2D src, glow, depth; uniform vec2 px; uniform float near, far, focus, aperture, maxBlur, exposure, hazeAmount, bloom, saturation; uniform vec3 haze, lift, gain; uniform float neon;
       float z(vec2 u){ float d = texture2D(depth, u).x; return near * far / (far - d * (far - near)); }
       float coc(float d){ return clamp(aperture * abs(d - focus) / max(d, .001), 0., maxBlur); }
       float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -37,7 +37,8 @@ export class Lens {
       }
       void main(){
         float d0 = z(uv0);
-        vec3 c = min(texture2D(src, uv0).rgb, vec3(30.));
+        vec2 q = uv0 - .5, ca = q * dot(q, q) * .009 * neon; // the edge of the glass splits colour a little
+        vec3 c = min(vec3(texture2D(src, uv0 - ca).r, texture2D(src, uv0).g, texture2D(src, uv0 + ca).b), vec3(30.));
         #ifdef BLUR
           float r0 = coc(d0), total = 1.;
           float turn = hash(gl_FragCoord.xy) * 6.283;
@@ -53,16 +54,24 @@ export class Lens {
         #endif
         c = mix(c, haze, 1. - exp(-min(d0, 60.) * hazeAmount));
         c += texture2D(glow, uv0).rgb * bloom;
+        #ifdef GLOW
+          vec3 s = vec3(0.); // light smears sideways, as in an anamorphic lens
+          for (int i = -6; i <= 6; i++) s += texture2D(glow, uv0 + vec2(float(i) * .017, 0.)).rgb * exp(-abs(float(i)) * .42);
+          c += max(s - .25, 0.) * vec3(.25, .72, 1.) * .012 * neon;
+        #endif
         c *= exposure;
-        vec2 q = uv0 - .5; c *= 1. - dot(q, q) * .55;
+        c *= 1. - dot(q, q) * mix(.55, 1.05, neon);
         c = aces(c);
         c = pow(c, vec3(1. / 2.2));
         c = c * (gain - lift) + lift;
+        float l = dot(c, vec3(.2126, .7152, .0722));
+        c = mix(c, c * mix(vec3(.70, 1.0, 1.20), vec3(1.07, 1.0, .92), smoothstep(.08, .72, l)), .8 * neon); // cold shadows, warm lights
+        c = mix(c, c * c * (3. - 2. * c), .35 * neon);
         c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, saturation);
         gl_FragColor = vec4(c, 1.);
       }`, {
       src: { value: null }, glow: { value: null }, depth: { value: null }, px: { value: new THREE.Vector2() }, near: { value: 0.1 }, far: { value: 60 }, focus: { value: 3 }, aperture: { value: 20 }, maxBlur: { value: 10 },
-      exposure: { value: 1 }, haze: { value: new THREE.Color() }, hazeAmount: { value: 0 }, time: { value: 0 }, bloom: { value: 0.06 }, fade: { value: 1 }, saturation: { value: 1 },
+      exposure: { value: 1 }, haze: { value: new THREE.Color() }, hazeAmount: { value: 0 }, time: { value: 0 }, bloom: { value: 0.09 }, neon: { value: 1 }, fade: { value: 1 }, saturation: { value: 1 },
       lift: { value: new THREE.Vector3() }, gain: { value: new THREE.Vector3(1, 1, 1) },
     });
     this.look = this.final.uniforms;
@@ -95,7 +104,7 @@ export class Lens {
     this.graded?.dispose();
     this.graded = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false });
     this.targets = glow ? Array.from({ length: LEVELS }, (_, i) => new THREE.WebGLRenderTarget(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1)), { type: THREE.HalfFloatType, depthBuffer: false })) : [];
-    this.final.defines = blur ? { BLUR: 1 } : {};
+    this.final.defines = { ...(blur && { BLUR: 1 }), ...(glow && { GLOW: 1 }) };
     this.final.needsUpdate = true;
     this.look.px.value.set(1 / w, 1 / h);
     this.height = h;

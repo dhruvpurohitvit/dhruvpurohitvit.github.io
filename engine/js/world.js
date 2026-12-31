@@ -4,7 +4,8 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/meshopt_decoder.module.js';
 import { surface, texture, baked, bakedUniforms, Mirror, captureLight } from './surfaces.js';
 import { Lens } from './lens.js';
-import { desk, papers, LENS } from './desk.js';
+import { desk, papers, screens, LENS, MOUNT } from './desk.js';
+import { dslr } from './dslr.js';
 import { CX, CZ, sovereign, bear, pii, stockcast, nyc } from './chapters.js';
 
 const query = new URLSearchParams(location.search);
@@ -27,27 +28,38 @@ const TIERS = [
 const MACHINE = B(0.34, 0.17, 0.925);
 const ROOM = {
   intro: { at: B(-0.26, -1.16, 1.15), look: B(0.34, 0.12, 0.905), shift: [0.15, 0], rise: 0.23 },
-  door: { at: B(0.34, -0.058, 0.94), look: B(0.34, 0.6, 0.94), shift: [0, 0], rise: 0 },
+  door: { at: B(0.34, 0.03, 0.94), look: B(0.34, 0.6, 0.94), shift: [0, 0], rise: 0 },
   work: { at: B(-0.34, -0.60, 1.52), look: B(-0.325, -0.06, 0.76), shift: [0.17, 0], rise: 0.22, cards: true },
   study: { at: B(0.06, -0.86, 1.62), look: B(0.05, -0.02, 0.78), shift: [0.17, 0], rise: 0.22, cards: true },
   night: { at: B(-0.22, -1.06, 1.12), look: B(0.34, 0.12, 0.905), shift: [0.16, 0], rise: 0.19 },
 };
+// The walk round the camera while the intro scrolls: angle round it, angle from above, distance, how far
+// the lens is pulled apart, and how far in front of the body the view looks.
+const WALK = [
+  { t: 0, turn: -0.44, tilt: 1.42, far: 1.08, open: 0, ahead: 0.06, shift: 0.17, rise: 0.0 },
+  { t: 0.24, turn: -1.22, tilt: 1.36, far: 1.08, open: 0, ahead: 0.06, shift: 0.20, rise: 0.0 },
+  { t: 0.46, turn: -3.06, tilt: 1.36, far: 0.86, open: 0, ahead: -0.06, shift: 0.17, rise: 0.0 },
+  { t: 0.62, turn: -4.15, tilt: 0.52, far: 0.90, open: 0.15, ahead: 0.03, shift: 0.12, rise: 0.0 },
+  { t: 0.82, turn: -4.98, tilt: 1.34, far: 1.22, open: 1, ahead: 0.25, shift: 0.13, rise: 0.0 },
+  { t: 1, turn: -6.16, tilt: 1.47, far: 1.30, open: 1, ahead: 0.16, shift: 0.02, rise: 0.0 },
+];
+const CYAN = color(0.10, 0.72, 1), AMBER = color(1, 0.42, 0.10), RED = color(1, 0.05, 0.16);
 const PITCH = 11.5; // distance between two rooms inside
 const STAND = V(-0.35, 2.3, 4.6);
 const LOOK = V(0.7, 1.72, CZ);
 
 // The day passes: morning in the first room, night in the last one.
 const INSIDE = [
-  { id: 'sovereign', make: sovereign, wide: 0.54, rise: 0.29, peak: 8, exposure: 0.62, haze: [0.95, 0.93, 0.88], hazeAmount: 0.010, key: { from: V(1, 0.85, 0.75), color: color(1, 0.93, 0.82), power: 5 }, look: V(0.72, 1.62, CZ), focus: 0,
+  { id: 'sovereign', make: sovereign, wide: 0.54, rise: 0.29, peak: 8, exposure: 0.24, haze: [0.95, 0.93, 0.88], hazeAmount: 0.010, key: { from: V(1, 0.85, 0.75), color: color(1, 0.93, 0.82), power: 5 }, look: V(0.72, 1.62, CZ), focus: 0,
     lamps: [['skylight', [0.86, 0.93, 1], 42, [0, 6.2, -3.05], [9, 0.02, 0.9]], ['side', [0.86, 0.93, 1], 12, [5.4, 2.5, 0.5], [0.02, 5.2, 12]]], beams: { from: [[-3.2, -1.6], [-0.9, 0.5]], sun: [1, -0.62, 0.62], tint: [1, 0.93, 0.82], power: 0.055 }, gain: [1, 0.995, 0.98], lift: [0.012, 0.012, 0.016] },
-  { id: 'bear', make: bear, wide: 0.76, rise: 0.23, peak: 4, exposure: 1.15, haze: [0.3, 0.3, 0.3], hazeAmount: 0.004, key: { from: V(-0.5, 1, 1.1), color: color(1, 0.96, 0.9), power: 2.1 }, look: V(1.0, 1.95, CZ), focus: 0,
+  { id: 'bear', make: bear, wide: 0.76, rise: 0.23, peak: 4, exposure: 0.85, haze: [0.3, 0.3, 0.3], hazeAmount: 0.004, key: { from: V(-0.5, 1, 1.1), color: color(1, 0.96, 0.9), power: 2.1 }, look: V(1.0, 1.95, CZ), focus: 0,
     lamps: [['skylight', [1, 0.96, 0.9], 9, [0, 6.2, 1.0], [9, 0.02, 1.2]], ['screen', [1, 1, 1], 1.1, [1.35, 2.35, -4.39], [5.3, 3.7, 0.02]]], gain: [1, 1, 1], lift: [0.012, 0.012, 0.016] },
-  { id: 'pii', make: pii, wide: 0.68, gloss: 26,
-    surfaces: { anodised: { color: [0.40, 0.285, 0.18], metalness: 0.85, roughness: 0.95, tile: 0.8 }, graphite: { color: [0.05, 0.048, 0.046], roughness: 0.34 }, concrete: { color: [0.36, 0.33, 0.30] } }, peak: 6, exposure: 1.35, haze: [0.5, 0.42, 0.34], hazeAmount: 0.004, key: { from: V(-0.55, 1.1, 0.9), color: color(1, 0.88, 0.72), power: 4.2 }, look: V(0.85, 1.9, CZ), focus: -0.3,
+  { id: 'pii', cool: [0.72, 0.8, 0.95], make: pii, wide: 0.68, gloss: 26,
+    surfaces: { anodised: { color: [0.40, 0.285, 0.18], metalness: 0.85, roughness: 0.95, tile: 0.8 }, graphite: { color: [0.05, 0.048, 0.046], roughness: 0.34 }, concrete: { color: [0.36, 0.33, 0.30] } }, peak: 6, exposure: 0.95, haze: [0.5, 0.42, 0.34], hazeAmount: 0.004, key: { from: V(-0.55, 1.1, 0.9), color: color(1, 0.88, 0.72), power: 4.2 }, look: V(0.85, 1.9, CZ), focus: -0.3,
     lamps: [['skylight', [0.97, 0.98, 1], 34, [0, 6.2, 0.4], [9, 0.02, 1]]], gain: [1.01, 1, 0.975], lift: [0.010, 0.010, 0.013] },
-  { id: 'stockcast', make: stockcast, wide: 0.66, peak: 7, exposure: 0.74, haze: [0.95, 0.6, 0.35], hazeAmount: 0.006, key: { from: V(0.75, 0.55, 0.9), color: color(1, 0.72, 0.44), power: 5 }, look: V(0.8, 1.5, CZ - 0.4), focus: -0.5,
+  { id: 'stockcast', cool: [0.72, 0.66, 0.85], make: stockcast, wide: 0.66, peak: 7, exposure: 0.33, haze: [0.95, 0.6, 0.35], hazeAmount: 0.006, key: { from: V(0.75, 0.55, 0.9), color: color(1, 0.72, 0.44), power: 5 }, look: V(0.8, 1.5, CZ - 0.4), focus: -0.5,
     lamps: [['skylight', [1, 0.84, 0.7], 6, [0, 6.2, -3.05], [9, 0.02, 0.9]], ['side', [1, 0.74, 0.52], 3, [5.4, 2.5, 0.5], [0.02, 5.2, 12]]], beams: { from: [[-3.6, -3], [-2.45, -1.85], [-1.3, -0.7], [-0.15, 0.45], [1, 1.6]], sun: [1, -0.34, 0.42], tint: [1, 0.6, 0.3], power: 0.028 }, gain: [1.01, 0.99, 0.96], lift: [0.016, 0.012, 0.014] },
-  { id: 'nyc', make: nyc, wide: 0.63, peak: 2.2, exposure: 2.1, haze: [0.10, 0.14, 0.24], hazeAmount: 0.008, key: { from: V(-0.35, 1, 1.0), color: color(0.72, 0.82, 1), power: 1.5 }, look: V(0.85, 2.3, CZ), focus: 0.1,
+  { id: 'nyc', cool: [0.9, 0.95, 1], make: nyc, wide: 0.63, peak: 2.2, exposure: 2.1, haze: [0.10, 0.14, 0.24], hazeAmount: 0.008, key: { from: V(-0.35, 1, 1.0), color: color(0.72, 0.82, 1), power: 1.5 }, look: V(0.85, 2.3, CZ), focus: 0.1,
     lamps: [['skylight', [0.42, 0.58, 1], 9, [0, 6.2, -3.6], [9, 0.02, 0.6]], ['strip', [1, 0.5, 0.16], 20, [CX, 2.54, -1.05], [0.05, 0.012, 0.9]], ['floorstrip', [1, 0.5, 0.16], 6, [0, 0.05, -4.4], [8.6, 0.03, 0.02]]], gain: [1, 0.995, 1.0], lift: [0.010, 0.014, 0.026] },
 ];
 // the room outside, at three times of the day
@@ -84,7 +96,7 @@ export async function start(state) {
   await document.fonts.load('600 40px Instrument');
   await document.fonts.load('400 40px Instrument');
 
-  await Promise.all(['700 60px Kalam', '400 50px Kalam'].map(f => document.fonts.load(f)));
+  await Promise.all(['500 50px Saira', '700 60px Saira'].map(f => document.fonts.load(f)));
 
   const phone = matchMedia('(pointer: coarse)').matches || innerWidth < 760;
   let tier = query.has('tier') ? +query.get('tier') : phone ? 1 : 3;
@@ -99,13 +111,15 @@ export async function start(state) {
   roomLight.peaks.value.set(8, 5, 0.8);
   roomLight.gloss.value = 0.9;
   const roomMaps = { room: [], desk: [] };
-  for (const part of ['room', 'desk']) roomMaps[part].push(await texture(`engine/assets/${part}_day.webp`));
-  const [roomModel, machine, ao] = await Promise.all([model('room'), model('machine'), texture('engine/assets/machine_ao.webp')]);
+  for (const part of ['room', 'desk']) roomMaps[part].push(await texture(`engine/assets/${part}_night.webp`));
+  await document.fonts.load('600 40px Saira');
+  const [roomModel, cam] = await Promise.all([model('room'), screens(profile).then(s => dslr({ screens: s, tier }))]);
+  const machine = cam.group;
   const paperLooks = await papers(profile);
-  // evening and night arrive later; until then the day map stands in for them
+  // morning and evening arrive later; until then the night map stands in for them
   const dressRoom = () => Promise.all(roomModel.children.map(part => {
-    const day = roomMaps[part.name][0];
-    const [d, g, n] = [day, roomMaps[part.name][1] || day, roomMaps[part.name][2] || day];
+    const n = roomMaps[part.name][0];
+    const [d, g] = [roomMaps[part.name][1] || n, roomMaps[part.name][2] || n];
     return dressBaked(part, roomLight, [d, g, n], paperLooks);
   }));
   await dressRoom();
@@ -116,22 +130,46 @@ export async function start(state) {
   outside.rotation.y = -Math.PI / 2;
   room.add(outside);
 
-  ao.channel = 1;
-  const jobs = [];
-  const glow = new THREE.MeshBasicMaterial({ color: 0xff7a10 });
-  machine.traverse(o => {
-    if (!o.isMesh) return;
-    o.castShadow = true;
-    o.receiveShadow = true;
-    const k = kind(o.material);
-    if (k === 'accent') { o.material = glow; o.castShadow = false; return; }
-    if (k === 'dark') { o.material = new THREE.MeshPhysicalMaterial({ color: 0x050506, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.02 }); return; }
-    if (k === 'paper') { o.material = new THREE.MeshPhysicalMaterial({ color: 0xd9d6cd, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.06 }); return; }
-    jobs.push(surface(k).then(m => { m.aoMap = ao; m.aoMapIntensity = 1; o.material = m; }));
-  });
-  await Promise.all(jobs);
+  // the camera stands on a low turntable with a thin line of light
+  machine.position.copy(MOUNT);
   room.add(machine);
-  const toys = await desk({ room, machine, profile, state, lens, wake: () => (dirty = true) });
+  const plinth = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.268, 0], [0.272, 0.004], [0.272, 0.013], [0.264, 0.015], [0.264, 0.021], [0.272, 0.023], [0.272, 0.038], [0.266, 0.045], [0, 0.045]].map(p => new THREE.Vector2(...p)), 160), await surface('graphite', { roughness: 0.42, metalness: 0.5, color: [0.03, 0.032, 0.038] }));
+  plinth.position.copy(MOUNT).setY(0.76).add(V(0, 0, 0.035));
+  plinth.receiveShadow = true;
+  const tube = (size, at, tint, power, parent = room) => {
+    const o = new THREE.Mesh(new THREE.BoxGeometry(...size), new THREE.MeshBasicMaterial({ color: tint.clone().multiplyScalar(power) }));
+    o.position.copy(at);
+    parent.add(o);
+    return o;
+  };
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(0.2655, 0.0022, 8, 160), new THREE.MeshBasicMaterial({ color: CYAN.clone().multiplyScalar(5) }));
+  halo.rotation.x = Math.PI / 2;
+  halo.position.copy(plinth.position).add(V(0, 0.018, 0));
+  room.add(plinth, halo);
+  // neon on the walls: seen by the visitor, reflected in the camera, and the reason for the coloured light
+  const neons = [
+    tube([0.022, 2.1, 0.022], B(-1.5, 1.5, 1.75), CYAN, 6), tube([0.022, 1.5, 0.022], B(-1.38, 1.5, 1.5), CYAN, 2.2),
+    tube([1.7, 0.018, 0.018], B(0.7, 1.5, 2.1), AMBER, 5), tube([0.018, 0.9, 0.018], B(1.55, 1.5, 1.64), RED, 5),
+  ];
+  // softboxes that only the reflections see
+  const boxes = [tube([1.5, 0.02, 0.35], B(0.3, 0.1, 2.5), color(0.75, 0.88, 1), 7), tube([0.03, 1.3, 0.35], B(-1.5, -0.7, 1.4), CYAN, 9), tube([0.03, 1.2, 0.3], B(1.75, -0.6, 1.4), AMBER, 8), tube([0.5, 0.7, 0.03], B(0.0, -2.4, 1.7), color(0.8, 0.9, 1), 1.2)];
+  boxes.forEach(o => (o.visible = false));
+  const rims = [[CYAN, 11, B(-0.75, 0.75, 1.55)], [AMBER, 5, B(1.35, 0.55, 1.5)], [color(0.72, 0.86, 1), 2.3, B(-0.35, -0.95, 1.95)], [CYAN, 1.4, B(-0.9, -0.5, 1.0)]].map(([tint, power, at]) => {
+    const l = new THREE.SpotLight(tint, power, 5, 0.75, 0.9, 2);
+    l.position.copy(at);
+    l.target = machine;
+    l.userData.power = power;
+    room.add(l);
+    return l;
+  });
+  for (const [tint, power, at] of [[CYAN, 1.5, B(-1.2, 1.15, 1.7)], [RED, 0.9, B(1.3, 1.1, 1.75)]]) { // a wash of colour on the wall
+    const l = new THREE.PointLight(tint, power, 4, 2);
+    l.position.copy(at);
+    l.userData.power = power;
+    rims.push(l);
+    room.add(l);
+  }
+  const toys = await desk({ room, cam, profile, state, lens, wake: () => (dirty = true) });
 
   const roomKey = new THREE.DirectionalLight(0xffffff, 1);
   roomKey.castShadow = true;
@@ -156,7 +194,8 @@ export async function start(state) {
     roomKey.position.z += sway * 0.35;
     if (!roomEnv || Math.abs(time - roomEnvTime) > (tier < 2 ? 0.2 : 0.07)) {
       const old = roomEnv;
-      roomEnv = captureLight(renderer, room, B(0.2, -0.35, 1.12), roomLight, [machine, toys.barrel]);
+      roomEnv = (boxes.forEach(o => (o.visible = true)), captureLight(renderer, room, B(0.3, -0.35, 1.12), roomLight, [machine]));
+      boxes.forEach(o => (o.visible = false));
       room.environment = roomEnv.texture;
       roomEnvTime = time;
       old?.dispose();
@@ -167,7 +206,11 @@ export async function start(state) {
     u.hazeAmount.value = 0.012;
     u.lift.value.fromArray(a.lift).lerp(V(...b.lift), f);
     u.gain.value.fromArray(a.gain).lerp(V(...b.gain), f);
-    glow.color.setRGB(1, 0.36, 0.03).multiplyScalar(2.2 / u.exposure.value);
+    const dark = smooth(time - 0.6); // the neon is for the evening
+    neons.forEach(o => (o.material.color.copy(o.userData.tint ||= o.material.color.clone()).multiplyScalar(mix(0.15, 1, dark))));
+    rims.forEach(l => (l.intensity = l.userData.power * mix(0.1, 1, dark)));
+    u.neon.value = mix(0.35, 1, dark);
+    roomLight.tint.value.setRGB(mix(1, 0.24, dark), mix(1, 0.33, dark), mix(1, 0.52, dark));
   }
 
   // ================================================================ the rooms inside
@@ -179,6 +222,12 @@ export async function start(state) {
   key.shadow.normalBias = 0.015;
   key.shadow.radius = 4;
   inside.add(key, key.target);
+  const insideRims = [[CYAN, V(-3.4, 2.9, 1.2)], [AMBER, V(4.2, 2.6, -2.6)]].map(([tint, at]) => {
+    const l = new THREE.PointLight(tint, 1, 14, 2);
+    l.userData.at = at;
+    inside.add(l);
+    return l;
+  });
   const places = INSIDE.map(() => null);
   const loading = INSIDE.map(() => null);
 
@@ -218,6 +267,7 @@ export async function start(state) {
     const uniforms = bakedUniforms();
     uniforms.peaks.value.setScalar(spec.peak);
     uniforms.shade.value = 0.62;
+    uniforms.tint.value.setRGB(...(spec.cool || [0.50, 0.68, 0.95]));
     uniforms.gloss.value = (spec.gloss || 7) / spec.peak;
     const [shell, map] = await Promise.all([model(`in_${spec.id === 'stockcast' ? 'stock' : spec.id}`), texture(`engine/assets/in_${spec.id === 'stockcast' ? 'stock' : spec.id}.webp`)]);
     await dressBaked(shell, uniforms, [map], { travertine: { tile: 3.6, color: [1.12, 1.1, 1.06] }, ...spec.surfaces });
@@ -231,6 +281,7 @@ export async function start(state) {
       root.add(o);
       return o;
     });
+    for (const [size, at, tint, power] of [[[0.04, 3.4, 0.04], [-3.9, 2.3, -4.2], CYAN, 6], [[7.8, 0.035, 0.035], [0.2, 0.06, -4.25], CYAN, 4], [[0.04, 2.6, 0.04], [4.25, 2.5, -4.2], AMBER, 6]]) tube(size, V(...at), tint, power / spec.exposure, root);
     const beams = spec.beams ? beam(spec.beams) : null;
     if (beams) root.add(beams);
     const moving = new THREE.Group();
@@ -319,32 +370,35 @@ export async function start(state) {
     const depth = p => (p.cards ? p.at.distanceTo(p.look) : p.at.distanceTo(LENS) - 0.02);
     view.focus = mix(depth(a), depth(b), f);
   }
-  /** The visitor walks round the camera on the desk. `near` fades this out on the way into the lens. */
-  function turnAround(near) {
-    if (Math.abs(toys.yaw) + Math.abs(toys.pitch) + Math.abs(toys.zoom - 1) < 1e-4 || near <= 0) return;
-    arm.copy(camera.position).sub(MACHINE);
-    spin.setFromVector3(arm);
-    const wanted = spin.radius * mix(1, toys.zoom, near), before = spin.clone();
-    spin.theta += toys.yaw * near;
-    spin.phi = clamp(spin.phi - toys.pitch * near, 0.42, 1.5);
-    // look at the same spot in the picture after the turn
-    const look = V(0, 0, -1).applyQuaternion(camera.quaternion).applyAxisAngle(V(0, 1, 0), toys.yaw * near);
-    look.applyAxisAngle(V(1, 0, 0).applyQuaternion(camera.quaternion).applyAxisAngle(V(0, 1, 0), toys.yaw * near), spin.phi - before.phi);
-    arm.setFromSpherical(spin).normalize();
-    let radius = wanted;
+  /** The walk round the camera: from the scroll, plus what the hand adds. `near` fades the hand out on the way in. */
+  const pivot = V(), stop = {};
+  function walk(o, near) {
+    const n = Math.max(1, WALK.findIndex(k => k.t >= o)), a = WALK[n - 1], b = WALK[n];
+    const g = clamp((o - a.t) / (b.t - a.t)), e = mix(g, smooth(g), 0.6);
+    for (const key in a) stop[key] = mix(a[key], b[key], e);
+    pivot.copy(MOUNT).add(V(0, -0.012, stop.ahead));
+    const radius = stop.far * mix(1, toys.zoom, near) * (portrait() ? 1.15 : 1);
+    arm.setFromSpherical(spin.set(1, clamp(stop.tilt - toys.pitch * near, 0.36, 1.53), stop.turn + toys.yaw * near));
+    let reach = radius;
     for (const [axis, side] of [['x', 0], ['x', 1], ['z', 0], ['z', 1]]) {
       const wall = side ? Math.max(BOX[0][axis], BOX[1][axis]) : Math.min(BOX[0][axis], BOX[1][axis]);
-      const k = (wall - MACHINE[axis]) / arm[axis];
-      if (k > 0) radius = Math.min(radius, k);
+      const k = (wall - pivot[axis]) / arm[axis];
+      if (k > 0) reach = Math.min(reach, k);
     }
-    camera.position.copy(MACHINE).addScaledVector(arm, radius);
-    camera.quaternion.setFromRotationMatrix(m4.lookAt(V(0, 0, 0), look, THREE.Object3D.DEFAULT_UP));
-    view.widen = Math.min(1.7, wanted / radius);
-    view.focus = Math.max(0.2, radius - 0.14);
+    camera.position.copy(pivot).addScaledVector(arm, reach);
+    facing(camera.quaternion, camera.position, pivot);
+    view.widen = Math.min(1.7, radius / reach);
+    view.shiftX = stop.shift;
+    view.shiftY = 0.20;
+    view.focus = Math.max(0.2, reach - 0.1);
+    view.apart = stop.open;
   }
 
-  let drift = 0, daylight = 0;
+  let drift = 2, daylight = 2;
+  let orbit = state.orbit, arc = state.arc;
+  const goAt = V(), goTurn = new THREE.Quaternion();
   function pose(p, time) {
+    view.apart = 0;
     const i = Math.min(7, Math.floor(p)), f = p - i;
     view.fade = 1;
     view.blur = 0;
@@ -355,25 +409,36 @@ export async function start(state) {
       view.inRoom = true;
       if (p < 0.5) {
         const g = f / 0.5;
-        roomPose(ROOM.intro, ROOM.door, smooth(g) * 0.35 + g * g * g * 0.65);
         view.near = 1 - smooth(g * 2.4);
-        turnAround(view.near);
+        walk(orbit, view.near);
+        if (g > 0) { // straight through the glass
+          const e = smooth(g) * 0.45 + g * g * 0.55;
+          goAt.copy(ROOM.door.at); goTurn.copy(facing(q1, ROOM.door.at, ROOM.door.look));
+          camera.position.lerp(goAt, e);
+          camera.position.x = mix(camera.position.x, goAt.x, smooth(g * 1.7));
+          camera.position.y = mix(camera.position.y, goAt.y, smooth(g * 1.7));
+          camera.quaternion.slerp(goTurn, smooth(g * 1.5));
+          view.shiftX *= 1 - smooth(g * 1.6);
+          view.shiftY *= 1 - smooth(g * 1.6);
+          view.focus = Math.max(0.12, camera.position.z - MOUNT.z);
+          view.widen = 1;
+        }
         view.fade = 1 - smooth((g - 0.86) / 0.13);
-        view.open = smooth(g * 1.6);
+        view.open = smooth(g * 2);
         view.time = daylight;
       } else if (p < last + 1) {
         const g = 1 - (f - 0.5) / 0.5;
         roomPose(ROOM.work, ROOM.door, smooth(g) * 0.35 + g * g * g * 0.65);
         view.fade = 1 - smooth((g - 0.86) / 0.13);
-        view.time = 1;
+        view.time = 1.75;
       } else if (p < last + 2) {
         const g = smooth(p - last - 1);
         roomPose(ROOM.work, ROOM.study, g);
-        view.time = mix(1, 1.25, g);
+        view.time = mix(1.75, 1.85, g);
       } else {
         const g = smooth(p - last - 2);
         roomPose(ROOM.study, ROOM.night, g);
-        view.time = mix(1.25, 2, g);
+        view.time = mix(1.85, 2, g);
       }
       return;
     }
@@ -408,6 +473,16 @@ export async function start(state) {
       view.next = out ? k : k + 1;
       view.mixNext = out ? 0 : smooth((e - 0.45) / 0.3);
       view.wide = mix(INSIDE[k].wide, INSIDE[view.next].wide, view.mixNext);
+      // scrolling walks an arc round the mechanism, before the way leads on
+      const bend = smooth(arc) * (1 - smooth(e * 3)) * (phone ? 0.5 : 1);
+      if (bend > 0) {
+        const c0 = V(CX, 1.6, CZ - PITCH * k), before = camera.position.clone();
+        arm.copy(camera.position).sub(c0).applyAxisAngle(V(0, 1, 0), 0.46 * bend).multiplyScalar(1 - 0.10 * bend);
+        camera.position.copy(c0).add(arm);
+        camera.position.y += 0.35 * bend;
+        facing(q0, before, a); facing(q1, camera.position, V(mix(a.x, CX, 0.6), a.y, a.z));
+        camera.quaternion.premultiply(q0.invert().premultiply(q1));
+      }
       // Bear moves the camera from panel to panel
       const s = places[k]?.mechanism.shot;
       if (s && s.close > 0) {
@@ -430,7 +505,7 @@ export async function start(state) {
   // ================================================================ every frame
   const pointer = { x: 0, y: 0 }, eased = { x: 0, y: 0 };
   addEventListener('pointermove', e => { pointer.x = (e.clientX / innerWidth) * 2 - 1; pointer.y = (e.clientY / innerHeight) * 2 - 1; }, { passive: true });
-  let cutting = false, cut = 1, steady = 0, lastWanted = -1;
+  let screen = -1, cutting = false, cut = 1, steady = 0, lastWanted = -1;
   let position = state.position, now = 0, times = [], spent = 0;
   const mixSpec = (a, b, t, get) => new THREE.Vector3(...get(a)).lerp(new THREE.Vector3(...get(b)), t);
 
@@ -448,20 +523,24 @@ export async function start(state) {
       position = clamp(position, 0, 8);
       cutting = false;
     }
+    const walkEase = state.calm ? 1 : 1 - Math.exp(-dt * 5);
+    orbit += (state.orbit - orbit) * walkEase;
+    if (position < 0.45 || state.arc < arc) arc += (state.arc - arc) * walkEase; else arc += (state.arc - arc) * walkEase * 0.7;
     if (!cutting) position += (state.position - position) * e;
     if (Math.abs(state.position - position) < 0.0004) position = state.position;
     eased.x += (pointer.x - eased.x) * (1 - Math.exp(-dt * 3));
     eased.y += (pointer.y - eased.y) * (1 - Math.exp(-dt * 3));
-    if (position < 0.4 && !state.calm && !query.has('still')) drift = 0.42 - 0.42 * Math.cos(now / 11); // the sun moves by itself
     const goal = toys.time === null ? drift : toys.time;
     daylight = state.calm || query.has('still') ? goal : toys.time === null ? daylight + (goal - daylight) * Math.min(1, dt * 2) : daylight + clamp(goal - daylight, -dt * 1.1, dt * 1.1);
     toys.now = daylight;
     toys.move(dt, now, view.near ?? 1);
+    toys.orbit = orbit;
+    document.body.classList.toggle('walking', orbit > 0.05);
     pose(position, now);
 
     // a hand-held calm drift, never enough to disturb reading
     if (!state.calm) {
-      const s = view.inRoom ? 0.008 * view.fade : 0.05;
+      const s = view.inRoom ? 0.012 * view.fade * (view.near ?? 1) : 0.15;
       camera.position.x += s * (Math.sin(now * 0.31) + eased.x * 0.9);
       camera.position.y += s * (0.6 * Math.sin(now * 0.23 + 1) - eased.y * 0.5);
     }
@@ -505,8 +584,12 @@ export async function start(state) {
     let scene, uniforms, level;
     if (view.inRoom) {
       setRoomTime(view.time, eased.x);
-      toys.barrel.rotation.z = -1.3 * view.open;
-      toys.barrel.position.z = LENS.z + 0.010 * view.open;
+      cam.explode(view.apart);
+      cam.iris.set(clamp(0.42 + 0.3 * Math.sin(now * 0.7) * (1 - view.open) + view.open + view.apart * 0.5));
+      cam.rings.forEach((o, i) => (o.rotation.z = (i ? 1 : -1) * (0.5 * orbit * 6 + view.open * 1.4)));
+      cam.elements.forEach((o, i) => (o.rotation.z = 0.25 * now * view.apart * (i % 2 ? 1 : -1)));
+      const shown = Math.floor(now / 2.2) % profile.projects.length;
+      if (shown !== screen) cam.setScreen(screen = shown);
       [scene, uniforms, level] = [room, roomLight, 0.76];
     } else {
       const a = INSIDE[view.k], b = INSIDE[view.next], t = view.mixNext, active = t > 0.5 ? view.next : view.k;
@@ -521,6 +604,8 @@ export async function start(state) {
       key.target.position.set(CX, 1.3, z + CZ);
       key.position.copy(c.key.from).normalize().multiplyScalar(8).add(key.target.position);
       key.position.x += eased.x * 0.8;
+      insideRims.forEach(l => { l.position.copy(l.userData.at); l.position.z += z; l.intensity = 26 / c.exposure; });
+      u.neon.value = 1;
       dust.position.z = z;
       dust.material.uniforms.time.value = now;
       dust.material.uniforms.tint.value.copy(c.key.color).multiplyScalar(0.34 / u.exposure.value);
@@ -529,6 +614,7 @@ export async function start(state) {
       if (!places[view.next]) need(view.next);
     }
 
+    state.hud?.update({ position, chapter: state.chapter, focus: view.focus * (view.inRoom ? 1 : 0.6), aperture: view.inRoom ? 0.42 + 0.3 * Math.sin(now * 0.7) : 0.7, fov: camera.fov, time: now, calm: state.calm });
     renderer.info.reset();
     if (mirror && uniforms) mirror.render(renderer, scene, camera, uniforms, level);
     lens.render(scene, camera);
@@ -541,7 +627,7 @@ export async function start(state) {
     const dt = before ? Math.min(0.1, (ms - before) / 1000) : 1 / 60;
     const real = before ? ms - before : 0;
     before = ms;
-    const still = state.calm && Math.abs(state.position - position) < 0.0004 && cut === 1 && !dirty && !toys.busy;
+    const still = state.calm && orbit === state.orbit && Math.abs(state.position - position) < 0.0004 && cut === 1 && !dirty && !toys.busy;
     if (still) return;
     dirty = false;
     draw(dt);
@@ -556,7 +642,7 @@ export async function start(state) {
     times = [];
     spent = 0;
   }
-  const world = { toys, get tier() { return tier; }, info: renderer.info, draw, need, places, get position() { return position; }, setDrift: v => (drift = v), jump(p) { state.position = position = p; cut = 1; cutting = false; }, frame: 0 };
+  const world = { toys, get tier() { return tier; }, info: renderer.info, draw, need, places, get position() { return position; }, setDrift: v => (drift = v), snap() { position = state.position; orbit = state.orbit; arc = state.arc; cut = 1; cutting = false; }, jump(p) { state.position = position = p; cut = 1; cutting = false; }, frame: 0 };
   window.world3d = world;
 
   addEventListener('resize', () => { resize(); dirty = true; });
@@ -573,7 +659,7 @@ export async function start(state) {
   (async () => {
     const first = clamp(Math.round(state.position) - 1, 0, 4);
     await need(first);
-    for (const part of ['room', 'desk']) for (const n of ['gold', 'night']) roomMaps[part].push(await texture(`engine/assets/${part}_${n}.webp`));
+    for (const part of ['room', 'desk']) for (const n of ['day', 'gold']) roomMaps[part].push(await texture(`engine/assets/${part}_${n}.webp`));
     await dressRoom();
     roomEnvTime = -1;
     for (const i of [0, 1, 2, 3, 4]) await need(i);

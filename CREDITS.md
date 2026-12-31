@@ -9,6 +9,7 @@ The design, the camera (not a copy of any real model), the rooms, all surface te
 | three.js 0.160.0, with GLTFLoader, BufferGeometryUtils and RoundedBoxGeometry | `engine/vendor/` | MIT, `engine/vendor/three-LICENSE.txt` |
 | meshoptimizer decoder, by Arseny Kapoulkine | `engine/vendor/meshopt_decoder.module.js` | MIT, notice inside the file |
 | Kalam, by Indian Type Foundry | `engine/fonts/` | SIL Open Font License 1.1, `engine/fonts/Kalam-OFL.txt` |
+| Saira Semi Condensed, by the Saira Project (Omnibus-Type) | `engine/fonts/` | SIL Open Font License 1.1, `engine/fonts/Saira-OFL.txt` |
 | Instrument Sans, by the Instrument Sans Project | `engine/fonts/` | SIL Open Font License 1.1, `engine/fonts/InstrumentSans-OFL.txt` |
 
 The ACES tone curve in `engine/js/lens.js` is the well-known fit by Stephen Hill, which is also used in three.js (MIT).

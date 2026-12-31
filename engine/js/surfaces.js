@@ -44,6 +44,7 @@ export async function surface(name, over = {}) {
   const look = { ...LOOKS[name], ...over };
   const m = new THREE.MeshStandardMaterial({ color: linear(look.color), roughness: look.roughness, metalness: look.metalness || 0 });
   if (look.map) m.map = look.map;
+  if (look.glow) { m.emissive.setScalar(1); m.emissiveMap = look.map; m.emissiveIntensity = look.glow; }
   if (look.tex) {
     const [map, normal, rough] = await Promise.all([
       look.noMap ? null : texture(`${TEX}${look.tex}.webp`, { color: true, repeat: look.tile }),
